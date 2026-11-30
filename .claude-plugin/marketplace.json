@@ -1,0 +1,14 @@
+{
+  "name": "claude-mods",
+  "owner": {
+    "name": "Lashapor"
+  },
+  "description": "Claude Code mods by Lashapor",
+  "plugins": [
+    {
+      "name": "todo",
+      "source": "./todo",
+      "description": "A ToDo pane for Claude Code: projects with their own task files, tasks and subtasks grouped by status, priorities, types, search, drag to reorder, markdown notes, sending tasks to a chat, and tools that let Claude add and update tasks and projects"
+    }
+  ]
+}

@@ -1,0 +1,132 @@
+import type { Task } from '../../types'
+
+import { formatDate, TYPE_LABEL } from '../tasks/model'
+import { isTopLevel } from '../tasks/subtasks'
+import { BAR_GAP, BAR_PAD_Y, CARD_BORDER_COLUMNS, CARD_PAD_X, CARD_PAD_Y, CHAT_LABEL, DATE_CHAR_WIDTH, DIVIDER, FRAME_GAP, HAIRLINE_HEIGHT, NOTES_INSET, PANE_PAD, ROW_PAD_X } from '../theme'
+import type { View } from '../view'
+import type { Notes } from './notes'
+import type { TaskControls } from './task-controls'
+import type { TaskFields } from './task-fields'
+
+type BarFit = { isIconOnly: boolean; hasDate: boolean }
+
+const BAR_FITS: readonly BarFit[] = [
+  { isIconOnly: false, hasDate: true },
+  { isIconOnly: false, hasDate: false },
+  { isIconOnly: true, hasDate: false },
+]
+
+export function openedTaskOf(v: View, taskControls: TaskControls, notes: Notes, taskFields: TaskFields) {
+  const { actionChipWidth, actionSize, Box, canReadNotes, columnFlow, e, editing, inPaintOrder, list, pendingDeleteTasks, Text } = v
+  const { chatControl, deleteControl, editControl, subtaskControl, taskDeleteConfirm, typeControl } = taskControls
+  const { notesView, titleView } = notes
+  const { editFields } = taskFields
+
+  const isEditingOf = (task: Task) => !canReadNotes || editing.includes(task.id)
+
+  const deleteAsk = (task: Task) => (pendingDeleteTasks?.from === 'task' && pendingDeleteTasks.ids.includes(task.id) ? taskDeleteConfirm(`task-delete-${task.id}`) : undefined)
+
+  const openedTask = (task: Task) => {
+    const isEditing = isEditingOf(task)
+    return (
+      <Box key={`opened-${task.id}`} flexDirection="column" gap="xs" paddingX={ROW_PAD_X} paddingY={0.8}>
+        <Box flexDirection="row" alignItems="center" gap="xs" flexWrap="wrap">
+          {typeControl(task)}
+          {chatControl(task, 'new')}
+          {chatControl(task, 'here')}
+          <Box flexGrow={1} />
+          <Text size={actionSize} dimColor>
+            {formatDate(task.createdAt)}
+          </Text>
+          {deleteControl(task)}
+        </Box>
+        {deleteAsk(task)}
+        {isEditing ? withSubtaskBar(task, editFields(task), 2, 0) : [notesView(task), subtaskBar(task, NOTES_INSET)]}
+      </Box>
+    )
+  }
+
+  const subtaskBar = (task: Task, inset: number) =>
+    isTopLevel(list, task) ? (
+      <Box key={`subtask-bar-${task.id}`} flexDirection="row" alignItems="center" paddingLeft={inset}>
+        {subtaskControl(task)}
+      </Box>
+    ) : undefined
+
+  const withSubtaskBar = (task: Task, fields: readonly JSX.Element[], after: number, inset: number) => [...fields.slice(0, after), subtaskBar(task, inset), ...fields.slice(after)]
+
+  const barRoom = e.props.bodyColumns - 2 * PANE_PAD.x - 2 * CARD_BORDER_COLUMNS - 2 * CARD_PAD_X
+
+  const barWidth = (task: Task, fit: BarFit) => {
+    const icon = (label: string) => (fit.isIconOnly ? '' : label)
+    const chips = [
+      actionChipWidth(icon(TYPE_LABEL[task.type]), 1),
+      actionChipWidth(icon(CHAT_LABEL.new), 2),
+      actionChipWidth(icon(CHAT_LABEL.here), 2),
+      ...(fit.hasDate ? [formatDate(task.createdAt).length * DATE_CHAR_WIDTH[actionSize]] : []),
+      ...(isEditingOf(task) ? [] : [actionChipWidth(icon('Edit'), 1)]),
+      actionChipWidth('', 1),
+    ]
+    return chips.reduce((sum, width) => sum + width, 0) + chips.length * BAR_GAP
+  }
+
+  const barFitOf = (task: Task) => BAR_FITS.find(fit => barWidth(task, fit) <= barRoom) ?? { isIconOnly: true, hasDate: false }
+
+  const actionBar = (task: Task) => {
+    const fit = barFitOf(task)
+    return (
+      <Box key={`card-bar-${task.id}`} flexDirection="row" alignItems="center" columnGap={BAR_GAP} paddingX={CARD_PAD_X} paddingY={BAR_PAD_Y}>
+        {typeControl(task, fit.isIconOnly)}
+        {chatControl(task, 'new', fit.isIconOnly)}
+        {chatControl(task, 'here', fit.isIconOnly)}
+        <Box flexGrow={1} />
+        {fit.hasDate && (
+          <Box key={`card-date-${task.id}`} flexShrink={1} minWidth={0} overflow="hidden" flexDirection="row">
+            <Text size={actionSize} dimColor wrap="truncate-end">
+              {formatDate(task.createdAt)}
+            </Text>
+          </Box>
+        )}
+        {!isEditingOf(task) && editControl(task, fit.isIconOnly)}
+        {deleteControl(task)}
+      </Box>
+    )
+  }
+
+  const cardLine = (key: string) => <Box key={key} height={HAIRLINE_HEIGHT} flexShrink={0} backgroundColor={DIVIDER} />
+
+  const cardBody = (task: Task) => (
+    <Box key={`card-body-${task.id}`} flexDirection="column" gap={FRAME_GAP} paddingX={CARD_PAD_X} paddingY={CARD_PAD_Y}>
+      {deleteAsk(task)}
+      {isEditingOf(task) ? (
+        editFields(task)
+      ) : (
+        <Box key={`notes-${task.id}`} flexDirection="column" gap={FRAME_GAP}>
+          {titleView(task)}
+          {notesView(task)}
+        </Box>
+      )}
+    </Box>
+  )
+
+  const cardFooter = (task: Task, kidRows: readonly JSX.Element[]) => {
+    if (!isTopLevel(list, task)) return undefined
+    const addBar = (
+      <Box key={`card-add-${task.id}`} flexDirection="row" alignItems="center" paddingX={CARD_PAD_X} paddingY={BAR_PAD_Y}>
+        {subtaskControl(task)}
+      </Box>
+    )
+    const kids = kidRows.length === 0 ? [] : [cardLine(`card-kids-line-${task.id}`), ...kidRows]
+    return (
+      <Box key={`card-footer-${task.id}`} flexDirection={columnFlow}>
+        {inPaintOrder([...kids, addBar])}
+      </Box>
+    )
+  }
+
+  const cardParts = (task: Task, kidRows: readonly JSX.Element[]) => [actionBar(task), cardLine(`card-line-${task.id}`), cardBody(task), cardFooter(task, kidRows)]
+
+  return { openedTask, cardParts, barFitOf }
+}
+
+export type OpenedTask = ReturnType<typeof openedTaskOf>
