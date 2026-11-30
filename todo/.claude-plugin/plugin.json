@@ -1,6 +1,6 @@
 {
   "name": "todo",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A ToDo pane for Claude Code: projects with their own task files, tasks and subtasks grouped by status, priorities, types, search, drag to reorder, markdown notes, sending tasks to a chat, and tools that let Claude add and update tasks and projects",
   "author": {
     "name": "Lashapor"

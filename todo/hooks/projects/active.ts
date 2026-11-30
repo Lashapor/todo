@@ -8,7 +8,9 @@ import {
   readProjects,
   readSessionRoot,
   updateActiveId,
+  updateCalendar,
   updateCollapsed,
+  updateDayFolds,
   updateEditingIds,
   updateMenu,
   updateOpenIds,
@@ -26,10 +28,12 @@ export async function loadProject($: EngineInterface, entry: Project) {
     await updateActiveId($, () => entry.id)
     const loaded = await loadProjectData($, entry)
     await updateCollapsed($, () => loaded.collapsed)
+    await updateDayFolds($, () => loaded.dayFolds ?? { folded: [], opened: [] })
     await updateOpenIds($, () => [])
     await updateEditingIds($, () => [])
     await updateSelectedIds($, () => [])
     await updateMenu($, () => null)
+    await updateCalendar($, () => null)
     await showTasks($, loaded.tasks)
   })
 }

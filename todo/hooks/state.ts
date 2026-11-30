@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { CreateDraft, FieldDraft, InstructionDraft, Menu, PendingDelete, PendingTaskDelete, Project, ProjectForm, Settings, Status, Task, TaskType, View } from '../types'
+import type { CalendarView, CreateDraft, DayFolds, FieldDraft, InstructionDraft, Menu, PendingDelete, PendingTaskDelete, Project, ProjectForm, Settings, Status, Task, TaskType, View } from '../types'
 
 export const PANE = 'todo'
 export const PANE_TITLE = 'ToDo'
@@ -350,6 +350,26 @@ export function updateOpenInfoIds($: EngineInterface, change: (current: string[]
   return update($, openInfoIds, change)
 }
 
+const calendar = atom({ plugin: 'todo', key: 'calendar' } as const, null, { shape: 'calendar-1' })
+
+export function readCalendar($: EngineInterface) {
+  return read($, calendar)
+}
+
+export function updateCalendar($: EngineInterface, change: (current: CalendarView) => CalendarView) {
+  return update($, calendar, change)
+}
+
+const dayFolds = atom({ plugin: 'todo', key: 'dayFolds' } as const, { folded: [], opened: [] }, { shape: 'day-folds-1' })
+
+export function readDayFolds($: EngineInterface) {
+  return read($, dayFolds)
+}
+
+export function updateDayFolds($: EngineInterface, change: (current: DayFolds) => DayFolds) {
+  return update($, dayFolds, change)
+}
+
 export const entryKey = (round: number) => `new-${round}`
 
 export const NEW_PROJECT_KEY = 'new'
@@ -368,6 +388,10 @@ export function toggleProjectMenu($: EngineInterface) {
 
 export function closeMenu($: EngineInterface) {
   return update($, menu, () => null)
+}
+
+export async function closeCalendar($: EngineInterface) {
+  if ((await read($, calendar)) !== null) await update($, calendar, () => null)
 }
 
 export function setProjectError($: EngineInterface, key: string, message: string | undefined) {

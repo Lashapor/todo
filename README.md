@@ -20,6 +20,8 @@ These are renders of the pane's own layout from sample data, not captures of the
 - Types (Epic, Feature, Bug) and priorities (High, Medium, Low)
 - Editable statuses with colors; the default list is ToDo, In Progress, Review, Done
 - Subtasks, one level deep, with a done/total count on the parent; drag a task onto another to make it a subtask, and out again to undo it
+- A meeting date on every task, picked from a small calendar in the opened task; it starts as the day the task was created
+- Group a status's tasks by meeting date, newest day first (Done is grouped by default), with each day foldable
 - Live search by ID, title and description
 - Drag to reorder or to move a task to another status, onto any group header (empty or folded groups too), with a line or a box that shows where it will land
 - Markdown descriptions with links, saved shortly after you stop typing
@@ -70,7 +72,11 @@ An agent working in a clone of this repository reads [AGENTS.md](AGENTS.md) and 
 
 A subtask moves among its siblings (the line is indented), onto another task to move to it, or out between top-level rows or onto a header to become a top-level task again, taking that group's status. Nothing shows when the release would change nothing or there is nowhere to drop. Dragging is off while a task is open or a search is active. A parent moves with its subtasks.
 
-**Opening and editing a task.** Click a title to open the task; click anywhere else in the pane to close it. The opened task is drawn as one card: its row on top, a bar with the type, New, This, the date, Edit and Delete on one line, then the full title and the description as formatted markdown, each in its own thin frame, and at the bottom its subtasks and `+ Subtask`. `Edit` in that bar switches to the text fields. What you type is saved a moment after you stop typing, and when you press Enter or close the task. The opened task's ID shows in its row.
+**Opening and editing a task.** Click a title to open the task; click anywhere else in the pane to close it. The opened task is drawn as one card: its row on top, a bar with the type, New, This, the meeting date, Edit and Delete on one line, then the full title and the description as formatted markdown, each in its own thin frame, and at the bottom its subtasks and `+ Subtask`. `Edit` in that bar switches to the text fields. What you type is saved a moment after you stop typing, and when you press Enter or close the task. The opened task's ID shows in its row.
+
+**Meeting date.** Every task and subtask has a meeting date, a calendar day without a time. Until you pick one it is the day the task was created. Press the date in an opened task's bar (in a narrow pane it is a calendar icon) and a small calendar opens inside the card, on the month of the meeting date: the arrows change the month, a press on a day saves it and closes the calendar, and pressing the date again closes it without a change. Today has a thin outline, the meeting date is filled. Picking a date never changes the task's ID or its creation time.
+
+**Grouping by meeting date.** A grouped status splits its tasks into days, newest day first, each under a small date line with a chevron and the number of tasks that day; inside a day the tasks keep their order. Press a date line to fold or unfold that day. Done's days start folded and the days of other statuses start open; whatever you fold or open is remembered per project, in its task file. While you search, every day with a match is shown open and nothing you fold is changed. A subtask stays under its parent whatever its own date. In Settings, under Statuses, "Group by meeting date" has an On/Off switch per status and All and None; Done is grouped until you change it. Dragging never changes a meeting date: in a grouped status you can reorder a task within its own day, a release over another day does nothing, and a task dropped onto a grouped status from another status changes only its status and shows up under its own day.
 
 **Markdown.** Headings, bullet and numbered lists, quotes, code, bold, italic, strike-through and links work. Links open in your browser; an address without `https://` gets it added. "Markdown shortcuts" under the field switches to an editor with keyboard shortcuts such as Cmd+B for bold and Cmd+K for a link.
 
@@ -78,7 +84,7 @@ A subtask moves among its siblings (the line is indented), onto another task to 
 
 **Selecting several tasks.** The box at the right end of each row selects it. A bar appears with Select all, Clear, `New`, `This` and Delete for all selected tasks. Deleting always asks first.
 
-**Settings.** Text size for titles, descriptions and statuses; Statuses; Projects; More, which holds Show task IDs (on by default).
+**Settings.** Text size for titles, descriptions and statuses; Statuses, with Group by meeting date; Projects; More, which holds Show task IDs (on by default).
 
 ## Where your tasks live
 

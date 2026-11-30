@@ -30,7 +30,9 @@ import {
 function changeStatuses($: EngineInterface, change: (list: StatusDef[]) => StatusDef[]) {
   return writeSettings($, known => {
     const statuses = change(known.statuses)
-    return { ...known, statuses, colors: colorsOf(statuses) }
+    const removed = known.statuses.filter(one => !statuses.some(kept => kept.id === one.id)).map(one => one.id)
+    const grouped = known.groupByDate === undefined ? {} : { groupByDate: known.groupByDate.filter(id => !removed.includes(id)) }
+    return { ...known, statuses, colors: colorsOf(statuses), ...grouped }
   })
 }
 

@@ -1,15 +1,20 @@
 import { expect, test } from 'claude-code/testing'
 
+import { FILE_VERSION, fileTextOf, parseFile } from '../hooks/storage/file-format'
+
 import {
   ALPHA_FILE,
   AT,
   callTool,
   CHIP_X,
   click,
+  dateChipOf,
   fileOf,
   groupTitles,
   HOME,
   newTask,
+  noon,
+  openDoneDay,
   openSettings,
   pressChip,
   rowOf,
@@ -49,6 +54,7 @@ test('a v0.2 task loads, its file is created from the store, and unchecking with
     { id: 'old-1', title: 'old finished', description: 'kept', status: 'finished', priority: 'high', createdAt: 5 },
     { id: 'old-2', title: 'old ongoing', description: '', status: 'ongoing', priority: 'low', createdAt: 6 },
   ]
+  openDoneDay(w, 5)
   const ui = await start($, w)
   expect(await rowOf(ui, /old ongoing/)).toBeDefined()
   expect(await rowOf(ui, /old finished/)).toBeUndefined()
@@ -329,5 +335,81 @@ test('a task file written by a newer version of the plugin is never rewritten: a
   await newTask(ui, 'typed in the older plugin')
   await w.clock.advance(2000)
   expect(w.files[ALPHA_FILE]?.text).toBe(before)
+  await ui.unmount()
+})
+
+test('a meeting date round-trips through the file text and the reader, and the file version stays 5', () => {
+  const entry = { id: 'p-web', name: 'Website', root: null, file: '/work/alpha/web.json', key: 'web' }
+  const tasks = [
+    { id: 'w-1', title: 'kickoff', description: '', status: 'todo', priority: 'high' as const, type: 'feature' as const, createdAt: noon(2026, 3, 4), number: 1, meetingDate: '2026-03-09' },
+    { id: 'w-2', title: 'plain', description: '', status: 'todo', priority: 'low' as const, type: 'bug' as const, createdAt: noon(2026, 3, 5), number: 2 },
+  ]
+  const text = fileTextOf(entry, { tasks, collapsed: [], nextNumber: 3 })
+  expect(FILE_VERSION).toBe(5)
+  expect(text).toContain('"meetingDate": "2026-03-09"')
+  const parsed = parseFile(text)
+  expect(parsed?.tasks).toEqual(tasks)
+  expect(parsed?.tasks[1]?.meetingDate).toBeUndefined()
+})
+
+test('a task with a malformed meeting date loads as a normal task with its creation day, and saving another change keeps every task and the stored value', async ($, on) => {
+  const w = world(on)
+  await w.clock.set(noon(2026, 3, 20))
+  w.db.projects = [{ id: 'p-web', name: 'Website', root: '/work/alpha', file: ALPHA_FILE, key: 'web' }]
+  w.writeFile(ALPHA_FILE, {
+    version: 5,
+    project: { id: 'p-web', name: 'Website', root: '/work/alpha', key: 'web' },
+    nextNumber: 4,
+    tasks: [
+      { id: 'b-1', title: 'bad day', description: 'x', status: 'todo', priority: 'high', type: 'feature', createdAt: noon(2026, 3, 4), number: 1, meetingDate: '2026-02-30' },
+      { id: 'b-2', title: 'odd value', description: 'y', status: 'todo', priority: 'medium', type: 'feature', createdAt: noon(2026, 3, 5), number: 2, meetingDate: 17 },
+      { id: 'b-3', title: 'good day', description: 'z', status: 'todo', priority: 'low', type: 'feature', createdAt: noon(2026, 3, 6), number: 3, meetingDate: '2026-03-01' },
+    ],
+    collapsed: [],
+  })
+  const ui = await start($, w)
+  expect((await rows(ui)).map(row => row.props.id).reverse()).toEqual(['b-1', 'b-2', 'b-3'])
+  await click(ui, 'b-1', AT.title)
+  expect((await dateChipOf(ui, 'b-1'))?.label).toBe('Mar 4, 2026')
+  await click(ui, 'b-2', AT.title)
+  expect((await dateChipOf(ui, 'b-2'))?.label).toBe('Mar 5, 2026')
+  await click(ui, 'b-3', AT.title)
+  expect((await dateChipOf(ui, 'b-3'))?.label).toBe('Mar 1, 2026')
+
+  await click(ui, 'b-3', AT.done)
+  const saved = fileOf(w).tasks as unknown as Record<string, unknown>[]
+  expect(saved.map(task => task.id)).toEqual(['b-3', 'b-1', 'b-2'])
+  expect(saved.map(task => task.meetingDate)).toEqual(['2026-03-01', '2026-02-30', 17])
+  expect(saved.map(task => task.number)).toEqual([3, 1, 2])
+  expect(fileOf(w).version).toBe(5)
+  await ui.unmount()
+})
+
+test('a version 5 file without day fold lists loads unchanged, Done days start folded, and the lists are written only once a day is toggled', async ($, on) => {
+  const w = world(on)
+  await w.clock.set(noon(2026, 3, 20))
+  w.db.projects = [{ id: 'p-web', name: 'Website', root: '/work/alpha', file: ALPHA_FILE, key: 'web' }]
+  w.writeFile(ALPHA_FILE, {
+    version: 5,
+    project: { id: 'p-web', name: 'Website', root: '/work/alpha', key: 'web' },
+    nextNumber: 3,
+    tasks: [
+      { id: 'f-1', title: 'review', description: '', status: 'finished', priority: 'low', type: 'feature', createdAt: noon(2026, 3, 4), number: 1 },
+      { id: 'f-2', title: 'draft', description: '', status: 'todo', priority: 'low', type: 'feature', createdAt: noon(2026, 3, 5), number: 2 },
+    ],
+    collapsed: [],
+  })
+  const before = w.files[ALPHA_FILE]?.text
+  const ui = await start($, w)
+  expect(w.files[ALPHA_FILE]?.text).toBe(before)
+  expect(parseFile(before ?? '')?.dayFolds).toEqual({ folded: [], opened: [] })
+  expect(await ui.find({ key: 'row-f-1' })).toBeUndefined()
+  expect(await ui.find({ key: 'day-finished-2026-03-04' })).toBeDefined()
+  await click(ui, 'f-2', AT.done)
+  expect(fileOf(w).version).toBe(5)
+  expect(w.files[ALPHA_FILE]?.text).not.toContain('Days')
+  await tap(ui, 'day-finished-2026-03-04', 5, 0)
+  expect((JSON.parse(w.files[ALPHA_FILE]?.text ?? '{}') as { openedDays?: string[] }).openedDays).toEqual(['finished@2026-03-04'])
+  expect(fileOf(w).tasks.map(task => task.id)).toEqual(['f-2', 'f-1'])
   await ui.unmount()
 })

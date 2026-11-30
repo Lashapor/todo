@@ -4,13 +4,16 @@ import type { Status, Task } from '../../types'
 
 import { dropLayout } from '../drag/layout'
 import { shownStatusOf } from '../statuses/list'
-import { toggleGroup } from '../tasks/actions'
-import { typeCounts } from '../tasks/model'
+import { toggleDay, toggleGroup } from '../tasks/actions'
+import { isDayFolded } from '../tasks/day-folds'
+import { dayBuckets, formatDate, typeCounts } from '../tasks/model'
+import type { DayBucket } from '../tasks/model'
 import { matchesSearch } from '../tasks/search'
 import { isTopLevel } from '../tasks/subtasks'
 import {
   CHEVRON,
   CREATE_HEIGHT,
+  DAY_HEIGHT,
   ENTRY_HEIGHT,
   FILLER_MIN,
   FILLER_RESERVE,
@@ -29,9 +32,11 @@ import type { Menus } from './menus'
 import type { TaskRow } from './task-row'
 
 export function groupsOf($: EngineInterface, v: View, menus: Menus, rows: TaskRow) {
-  const { Box, Button, canDrag, columnFlow, currentMenu, e, expanded, folded, form, groupLabelWidth, idOf, inPaintOrder, isExpanded, isFloating, isSearching, isTerminal, list, open, pane, part, query, shownOf, statuses, Text, total, visibleSubtasks } = v
+  const { Box, Button, canDrag, columnFlow, currentMenu, datedStatuses, dayFolds, e, expanded, folded, form, groupLabelWidth, idOf, inPaintOrder, isExpanded, isFloating, isSearching, isTerminal, list, open, pane, part, query, shownOf, statuses, Text, total, visibleSubtasks } = v
   const { optionsFor } = menus
   const { hairline, row } = rows
+
+  const isDayShutOf = (status: Status, day: string) => !isSearching && isDayFolded(dayFolds, status, day)
 
   const membersOf = (status: Status) =>
     list.filter(task => shownOf(task) === status && isTopLevel(list, task) && (matchesSearch(task, query, idOf(task)) || visibleSubtasks(task).length > 0))
@@ -72,7 +77,26 @@ export function groupsOf($: EngineInterface, v: View, menus: Menus, rows: TaskRo
       row(task),
       ...(isExpanded(task) && !(isFloating && open.includes(task.id)) ? visibleSubtasks(task).flatMap(kid => [...(isTerminal ? [] : [hairline(`line-${kid.id}`)]), row(kid, true)]) : []),
     ]
-    const body = isFolded ? [] : members.flatMap(withKids)
+    const dayHeader = (bucket: DayBucket, isDayShut: boolean) =>
+      part(
+        `day-${status}-${bucket.day}`,
+        { kind: 'day', status, day: bucket.day, label: formatDate(bucket.day), count: bucket.tasks.length, isFolded: isDayShut, height: DAY_HEIGHT, isCompact: isTerminal },
+        isTerminal ? 1 : DAY_HEIGHT,
+      ) ?? (
+        <Button
+          key={`day-${status}-${bucket.day}`}
+          plain
+          dimColor
+          label={`${isDayShut ? CHEVRON.closed : CHEVRON.open}  ${formatDate(bucket.day)}   ${bucket.tasks.length}`}
+          onPress={() => toggleDay($, status, bucket.day)}
+        />
+      )
+    const byDay = () =>
+      dayBuckets(members).flatMap(bucket => {
+        const isDayShut = isDayShutOf(status, bucket.day)
+        return [dayHeader(bucket, isDayShut), ...(isDayShut ? [] : bucket.tasks.flatMap(withKids))]
+      })
+    const body = isFolded ? [] : datedStatuses.includes(status) ? byDay() : members.flatMap(withKids)
 
     return (
       <Box key={`group-box-${status}`} flexDirection={columnFlow}>
@@ -88,7 +112,12 @@ export function groupsOf($: EngineInterface, v: View, menus: Menus, rows: TaskRo
       if (!isDrawn(members)) continue
       heights.push({ id: `group-${status}`, height: GROUP_HEIGHT + GAP_HEIGHT })
       if (folded.includes(status)) continue
-      for (const task of members) heights.push({ id: task.id, height: ROW_HEIGHT + HAIRLINE_HEIGHT })
+      const buckets = datedStatuses.includes(status) ? dayBuckets(members) : [{ day: '', tasks: members }]
+      for (const bucket of buckets) {
+        if (bucket.day !== '') heights.push({ id: `day-${status}-${bucket.day}`, height: DAY_HEIGHT })
+        if (bucket.day !== '' && isDayShutOf(status, bucket.day)) continue
+        for (const task of bucket.tasks) heights.push({ id: task.id, height: ROW_HEIGHT + HAIRLINE_HEIGHT })
+      }
     }
     return heights
   }
@@ -120,7 +149,7 @@ export function groupsOf($: EngineInterface, v: View, menus: Menus, rows: TaskRo
 
   const filler = part('filler', { kind: 'filler' }, Math.max(FILLER_MIN, e.props.scroll.bodyRows - visualHeights().reduce((sum, one) => sum + one.height, 0) - FILLER_RESERVE))
 
-  const listHeight = dropLayout(list, statuses, folded, '', expanded).height
+  const listHeight = dropLayout(list, statuses, folded, '', expanded, datedStatuses, dayFolds).height
   const underlay =
     canDrag && total > 0 ? (
       <Box key="underlay-box" position="absolute" top={0} left={0} right={0}>

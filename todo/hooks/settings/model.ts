@@ -7,6 +7,7 @@ import {
   DEFAULT_TODO,
   defaultStatusOf,
   DONE_STATUS,
+  isStatus,
   LEGACY_STATUSES,
   TODO_STATUS,
 } from '../statuses/list'
@@ -62,6 +63,10 @@ const statusesFrom = (value: unknown, legacyColors: unknown): StatusDef[] => {
 
 export const hasStatusList = (value: unknown) => typeof value === 'object' && value !== null && Array.isArray((value as { statuses?: unknown }).statuses)
 
+const groupByDateFrom = (value: unknown) => (Array.isArray(value) ? { groupByDate: value.filter(isStatus) } : {})
+
+export const datedStatusesOf = (settings: Settings): readonly Status[] => settings.groupByDate ?? [DONE_STATUS]
+
 export const settingsFrom = (value: unknown): Settings => {
   const stored = typeof value === 'object' && value !== null ? (value as Partial<Settings>) : {}
   const statuses = statusesFrom(stored.statuses, stored.colors)
@@ -72,5 +77,6 @@ export const settingsFrom = (value: unknown): Settings => {
     colors: colorsOf(statuses),
     statuses,
     showIds: stored.showIds !== false,
+    ...groupByDateFrom(stored.groupByDate),
   }
 }

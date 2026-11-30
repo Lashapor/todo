@@ -1,8 +1,27 @@
-import type { Task } from '../../types'
+import type { CalendarPart, Task } from '../../types'
 
-import { formatDate, TYPE_LABEL } from '../tasks/model'
+import { dayText, monthGrid, monthTitle, WEEKDAYS } from '../tasks/dates'
+import { meetingDayOf, TYPE_LABEL } from '../tasks/model'
 import { isTopLevel } from '../tasks/subtasks'
-import { BAR_GAP, BAR_PAD_Y, CARD_BORDER_COLUMNS, CARD_PAD_X, CARD_PAD_Y, CHAT_LABEL, DATE_CHAR_WIDTH, DIVIDER, FRAME_GAP, HAIRLINE_HEIGHT, NOTES_INSET, PANE_PAD, ROW_PAD_X } from '../theme'
+import {
+  BAR_GAP,
+  BAR_PAD_Y,
+  CALENDAR_HEIGHT,
+  CALENDAR_PAD_Y,
+  CALENDAR_WIDTH,
+  CARD_BORDER_COLUMNS,
+  CARD_PAD_X,
+  CARD_PAD_Y,
+  CHAT_LABEL,
+  DATE_PAD,
+  DIVIDER,
+  FRAME_GAP,
+  HAIRLINE_HEIGHT,
+  NOTES_INSET,
+  PANE_PAD,
+  ROW_PAD_X,
+} from '../theme'
+import { round2 } from '../util'
 import type { View } from '../view'
 import type { Notes } from './notes'
 import type { TaskControls } from './task-controls'
@@ -17,8 +36,8 @@ const BAR_FITS: readonly BarFit[] = [
 ]
 
 export function openedTaskOf(v: View, taskControls: TaskControls, notes: Notes, taskFields: TaskFields) {
-  const { actionChipWidth, actionSize, Box, canReadNotes, columnFlow, e, editing, inPaintOrder, list, pendingDeleteTasks, Text } = v
-  const { chatControl, deleteControl, editControl, subtaskControl, taskDeleteConfirm, typeControl } = taskControls
+  const { actionChipWidth, actionSize, Box, calendar, canReadNotes, columnFlow, e, editing, inPaintOrder, list, part, pendingDeleteTasks, Text, today } = v
+  const { chatControl, dateControl, dateLabel, dateWidth, deleteControl, editControl, subtaskControl, taskDeleteConfirm, typeControl } = taskControls
   const { notesView, titleView } = notes
   const { editFields } = taskFields
 
@@ -36,7 +55,7 @@ export function openedTaskOf(v: View, taskControls: TaskControls, notes: Notes, 
           {chatControl(task, 'here')}
           <Box flexGrow={1} />
           <Text size={actionSize} dimColor>
-            {formatDate(task.createdAt)}
+            {dateLabel(task)}
           </Text>
           {deleteControl(task)}
         </Box>
@@ -63,7 +82,7 @@ export function openedTaskOf(v: View, taskControls: TaskControls, notes: Notes, 
       actionChipWidth(icon(TYPE_LABEL[task.type]), 1),
       actionChipWidth(icon(CHAT_LABEL.new), 2),
       actionChipWidth(icon(CHAT_LABEL.here), 2),
-      ...(fit.hasDate ? [formatDate(task.createdAt).length * DATE_CHAR_WIDTH[actionSize]] : []),
+      dateWidth(task, !fit.hasDate) - (fit.hasDate ? DATE_PAD : 0),
       ...(isEditingOf(task) ? [] : [actionChipWidth(icon('Edit'), 1)]),
       actionChipWidth('', 1),
     ]
@@ -80,18 +99,39 @@ export function openedTaskOf(v: View, taskControls: TaskControls, notes: Notes, 
         {chatControl(task, 'new', fit.isIconOnly)}
         {chatControl(task, 'here', fit.isIconOnly)}
         <Box flexGrow={1} />
-        {fit.hasDate && (
-          <Box key={`card-date-${task.id}`} flexShrink={1} minWidth={0} overflow="hidden" flexDirection="row">
-            <Text size={actionSize} dimColor wrap="truncate-end">
-              {formatDate(task.createdAt)}
-            </Text>
-          </Box>
-        )}
+        <Box key={`card-date-${task.id}`} flexShrink={1} minWidth={0} overflow="hidden" flexDirection="row">
+          {dateControl(task, !fit.hasDate)}
+        </Box>
         {!isEditingOf(task) && editControl(task, fit.isIconOnly)}
         {deleteControl(task)}
       </Box>
     )
   }
+
+  const calendarPart = (task: Task, month: string): CalendarPart => {
+    const picked = meetingDayOf(task)
+    const [, monthNumber] = month.split('-')
+    return {
+      kind: 'calendar',
+      id: task.id,
+      title: monthTitle(month),
+      weekdays: [...WEEKDAYS],
+      cells: monthGrid(month).map(parts => {
+        const day = dayText(parts)
+        return { label: String(parts.date), day, isSelected: day === picked, isToday: day === today, isOutside: parts.month !== Number(monthNumber) }
+      }),
+    }
+  }
+
+  const calendarBlock = (task: Task) =>
+    calendar === null || calendar.taskId !== task.id
+      ? []
+      : [
+          cardLine(`card-calendar-line-${task.id}`),
+          <Box key={`card-calendar-${task.id}`} flexDirection="row" justifyContent="center" paddingX={CARD_PAD_X} paddingY={CALENDAR_PAD_Y}>
+            {part(`calendar-${task.id}`, calendarPart(task, calendar.month), CALENDAR_HEIGHT, round2(Math.min(CALENDAR_WIDTH, barRoom)))}
+          </Box>,
+        ]
 
   const cardLine = (key: string) => <Box key={key} height={HAIRLINE_HEIGHT} flexShrink={0} backgroundColor={DIVIDER} />
 
@@ -124,7 +164,7 @@ export function openedTaskOf(v: View, taskControls: TaskControls, notes: Notes, 
     )
   }
 
-  const cardParts = (task: Task, kidRows: readonly JSX.Element[]) => [actionBar(task), cardLine(`card-line-${task.id}`), cardBody(task), cardFooter(task, kidRows)]
+  const cardParts = (task: Task, kidRows: readonly JSX.Element[]) => [actionBar(task), ...calendarBlock(task), cardLine(`card-line-${task.id}`), cardBody(task), cardFooter(task, kidRows)]
 
   return { openedTask, cardParts, barFitOf }
 }

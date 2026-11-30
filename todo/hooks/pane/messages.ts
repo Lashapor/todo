@@ -1,6 +1,6 @@
 import type { EngineInterface, RenderSurface } from 'claude-code'
 
-import type { ActionMessage, RowMessage } from '../../types'
+import type { ActionMessage, CalendarStepMessage, RowMessage } from '../../types'
 
 import { sendTask } from '../chat/send'
 import { onDrag } from '../drag/drop'
@@ -11,9 +11,11 @@ import { saveProject, setProjectColor } from '../projects/edit'
 import { openProjectForm, submitProjectForm } from '../projects/form'
 import { resetInstruction, setChatPlace, toggleInstructionInfo, toggleProjectCard } from '../projects/instruction'
 import { isChatPlace } from '../projects/new-chat'
-import { setTextSize, toggleSection, toggleSettings, toggleShowIds } from '../settings/store'
+import { setAllDateGroups, setTextSize, toggleDateGroup, toggleSection, toggleSettings, toggleShowIds } from '../settings/store'
 import {
+  closeCalendar,
   CREATE_ID,
+  readCalendar,
   readOpenIds,
   readPendingDelete,
   readPendingTaskDelete,
@@ -36,9 +38,11 @@ import {
   pickStatus,
   startEditing,
   toggleFinished,
+  toggleDay,
   toggleGroup,
   toggleType,
 } from '../tasks/actions'
+import { pickMeetingDay, stepCalendar, toggleCalendar } from '../tasks/calendar'
 import { chooseField, createTask, openCreate } from '../tasks/create'
 import { isPriority, NEXT_TYPE } from '../tasks/model'
 import { settleClosed, settleTask, typeField } from '../tasks/fields'
@@ -47,8 +51,11 @@ import { isColorName, isProjectColor } from '../theme'
 import { isObject, toggleId } from '../util'
 import {
   isActionMessage,
+  isCalendarDayMessage,
+  isCalendarStepMessage,
   isChatMessage,
   isChoiceMessage,
+  isDayFoldMessage,
   isDragMessage,
   isGroupMessage,
   isNotesMessage,
@@ -83,7 +90,14 @@ async function onAction($: EngineInterface, message: ActionMessage) {
   if (message.action === 'instructionInfo') return toggleInstructionInfo($, message.value)
   if (message.action === 'resetInstruction') return resetInstruction($, message.value)
   if (message.action === 'chatPlace') return onChatPlace($, message.value)
+  if (message.action === 'groupByDate') return toggleDateGroup($, message.value)
+  if (message.action === 'groupAllByDate') return setAllDateGroups($, message.value === 'all')
   return askDelete($, message.value)
+}
+
+function onCalendarStep($: EngineInterface, message: CalendarStepMessage) {
+  if (message.step === 'toggle') return toggleCalendar($, message.calendar)
+  return stepCalendar($, message.calendar, message.step === 'next' ? 1 : -1)
 }
 
 function onEditorText($: EngineInterface, id: string, description: string) {
@@ -118,9 +132,13 @@ const TASK_DELETE_KEYS: readonly string[] = ['task-delete-cancel', 'task-delete-
 
 const isInsideOpened = (element: string, id: string) => element.endsWith(`-${id}`)
 
+const isOnCalendar = (element: string, id: string) => element === `calendar-${id}` || element === `date-${id}`
+
 export async function closeOutside($: EngineInterface, element: string) {
   const open = await readOpenIds($)
   if (open.length === 0) return
+  const calendar = await readCalendar($)
+  if (calendar !== null && !isOnCalendar(element, calendar.taskId)) await closeCalendar($)
   if (TASK_DELETE_KEYS.includes(element) && (await readPendingTaskDelete($))?.from === 'task') return
   const keep = open.filter(id => isInsideOpened(element, id))
   if (keep.length === open.length) return
@@ -132,8 +150,11 @@ export async function closeOutside($: EngineInterface, element: string) {
 export async function onListMessage($: EngineInterface, data: unknown, surface: RenderSurface) {
   if (isObject(data) && data.closeOpened === true) return undefined
   if (isChatMessage(data)) return sendTask($, data.id, data.chat, surface)
+  if (isCalendarStepMessage(data)) return onCalendarStep($, data)
+  if (isCalendarDayMessage(data)) return pickMeetingDay($, data.calendar, data.day)
   if (isDragMessage(data)) return onDrag($, data)
   if (isGroupMessage(data)) return toggleGroup($, data.group)
+  if (isDayFoldMessage(data)) return toggleDay($, data.dayFold, data.day)
   if (isRowMessage(data)) return onRowMessage($, data)
   if (isSegmentMessage(data)) return setTextSize($, data.setting, data.step)
   if (isObject(data) && typeof data.toggleType === 'string') return toggleType($, data.toggleType)

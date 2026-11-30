@@ -1,24 +1,35 @@
 import { expect, test } from 'claude-code/testing'
 
 import {
+  ALPHA_FILE,
   AT,
+  CHIP_X,
   click,
   COLUMNS,
+  DAYS_COPY,
+  DEFAULT_LIST,
   expandSections,
   fieldKey,
   isOpen,
+  listOrder,
   menuOf,
   newTask,
+  noon,
   openCreate,
+  openDays,
+  openDoneDay,
   openSettings,
   rowOf,
   rows,
+  seedInOrder,
   seedThree,
   setDescription,
   start,
   svgsIn,
   tap,
+  toggleGroup,
   typeIn,
+  withStatuses,
   world,
 } from './helpers'
 import type { DrawnNode } from './helpers'
@@ -336,6 +347,7 @@ test('a click outside the opened task closes it, from every kind of target', asy
 test('closing the opened task keeps what was typed in the native field and in the shortcuts editor', async ($, on) => {
   const w = world(on)
   seedThree(w)
+  openDoneDay(w, 1)
   const ui = await start($, w)
   await click(ui, 'c-3', AT.title)
   expect(await ui.find({ key: 'description-c-3' })).toBeDefined()
@@ -372,5 +384,151 @@ test('the project chip sizes itself to the whole name and cuts only past 24 char
   expect(long.name).toBe('Quarterly marketing sit…')
   expect(long.name.length).toBe(24)
   expect(long.width).toBeGreaterThan(short.width)
+  await ui.unmount()
+})
+
+test('a status grouped by meeting date splits its rows into day buckets, newest first, each under one quiet sub-header, with subtasks kept under their parent', async ($, on) => {
+  const w = world(on)
+  await w.clock.set(noon(2026, 3, 20))
+  seedInOrder(w, [
+    { id: 't-1', title: 'open item', description: '', status: 'todo', priority: 'high', createdAt: noon(2026, 3, 6) },
+    { id: 'd-1', title: 'alpha notes', description: '', status: 'finished', priority: 'low', createdAt: noon(2026, 3, 6) },
+    { id: 'd-2', title: 'beta notes', description: '', status: 'finished', priority: 'low', createdAt: noon(2026, 3, 2), meetingDate: '2026-03-05' },
+    { id: 'd-3', title: 'gamma notes', description: '', status: 'finished', priority: 'low', createdAt: noon(2026, 3, 6) },
+    { id: 'd-4', title: 'delta notes', description: '', status: 'finished', priority: 'low', createdAt: noon(2026, 3, 4) },
+    { id: 'k-1', title: 'kid item', description: '', status: 'todo', priority: 'low', createdAt: noon(2026, 3, 9), meetingDate: '2026-03-06', parentId: 'd-4' },
+  ])
+  openDays(w, ['finished@2026-03-06', 'finished@2026-03-05', 'finished@2026-03-04'])
+  const ui = await start($, w)
+  await click(ui, 'd-4', CHIP_X)
+  expect(await listOrder(ui)).toEqual([
+    'row-t-1',
+    'day-finished-2026-03-06',
+    'row-d-1',
+    'row-d-3',
+    'day-finished-2026-03-05',
+    'row-d-2',
+    'day-finished-2026-03-04',
+    'row-d-4',
+    'row-k-1',
+  ])
+  expect((await ui.find({ key: 'day-finished-2026-03-05' }))?.props.props).toMatchObject({ kind: 'day', label: 'Mar 5, 2026', count: 1, isFolded: false })
+  await ui.resize({ columns: COLUMNS, rows: 1, in: 'day-finished-2026-03-05' })
+  const header = JSON.stringify(await ui.drawn({ in: 'day-finished-2026-03-05' }))
+  expect(header).toContain('Mar 5, 2026')
+  expect(header).toContain('"color":"inactive"')
+  expect((await listOrder(ui)).some(key => key.startsWith('day-todo-'))).toBe(false)
+
+  await ui.input({ key: 'search-0', text: 'beta', kind: 'change' })
+  expect(await listOrder(ui)).toEqual(['day-finished-2026-03-05', 'row-d-2'])
+  await tap(ui, 'search-clear', 1, 0, 3)
+  await toggleGroup(ui, 'finished')
+  expect(await listOrder(ui)).toEqual(['row-t-1'])
+  await ui.unmount()
+})
+
+const dayProps = async (ui: Awaited<ReturnType<typeof start>>, key: string) => (await ui.find({ key }))?.props.props as { count: number; isFolded: boolean } | undefined
+const foldSeed = async (on: Parameters<typeof world>[0]) => {
+  const w = world(on)
+  await w.clock.set(noon(2026, 3, 20))
+  withStatuses(w, DEFAULT_LIST)
+  w.db.settings = { ...(w.db.settings as Record<string, unknown>), groupByDate: ['todo', 'finished'] }
+  seedInOrder(w, [
+    { id: 't-1', title: 'plan sprint', description: '', status: 'todo', priority: 'high', createdAt: noon(2026, 3, 6) },
+    { id: 't-2', title: 'write notes', description: 'x', status: 'todo', priority: 'low', createdAt: noon(2026, 3, 5) },
+    { id: 'd-1', title: 'kickoff', description: '', status: 'finished', priority: 'low', createdAt: noon(2026, 3, 6) },
+    { id: 'd-2', title: 'audit', description: 'y', status: 'finished', priority: 'low', createdAt: noon(2026, 3, 4) },
+    { id: 'k-1', title: 'audit follow up', description: '', status: 'todo', priority: 'low', createdAt: noon(2026, 3, 9), parentId: 'd-2' },
+  ])
+  return w
+}
+const FOLD_START = ['day-todo-2026-03-06', 'row-t-1', 'day-todo-2026-03-05', 'row-t-2', 'day-finished-2026-03-06', 'day-finished-2026-03-04']
+const FOLD_TOGGLED = ['day-todo-2026-03-06', 'row-t-1', 'day-todo-2026-03-05', 'day-finished-2026-03-06', 'day-finished-2026-03-04', 'row-d-2', 'row-k-1']
+
+test('Done day buckets start folded and other grouped buckets open; a press on a date line toggles it, and explicit states survive a reload from the file and from the store copy', async ($, on) => {
+  const w = await foldSeed(on)
+  const ui = await start($, w)
+  expect(await listOrder(ui)).toEqual(FOLD_START)
+  expect(await dayProps(ui, 'day-finished-2026-03-04')).toMatchObject({ count: 1, isFolded: true })
+  expect(await dayProps(ui, 'day-todo-2026-03-05')).toMatchObject({ count: 1, isFolded: false })
+  await ui.resize({ columns: COLUMNS, rows: 1, in: 'day-finished-2026-03-04' })
+  expect(JSON.stringify(await ui.drawn({ in: 'day-finished-2026-03-04' }))).toContain('"alt":"Folded"')
+
+  await tap(ui, 'day-finished-2026-03-04', 5, 0)
+  await tap(ui, 'day-todo-2026-03-05', 5, 0)
+  await click(ui, 'd-2', CHIP_X)
+  expect(await listOrder(ui)).toEqual(FOLD_TOGGLED)
+  const file = JSON.parse(w.files[ALPHA_FILE]?.text ?? '{}') as { foldedDays?: string[]; openedDays?: string[] }
+  expect([file.foldedDays, file.openedDays]).toEqual([['todo@2026-03-05'], ['finished@2026-03-04']])
+  expect(w.db[DAYS_COPY]).toEqual({ folded: ['todo@2026-03-05'], opened: ['finished@2026-03-04'] })
+  await ui.unmount()
+
+  const fromFile = await start($, w)
+  expect(await listOrder(fromFile)).toEqual(FOLD_TOGGLED)
+  await fromFile.unmount()
+
+  delete w.files[ALPHA_FILE]
+  const fromCopy = await start($, w)
+  expect(await listOrder(fromCopy)).toEqual(FOLD_TOGGLED)
+  expect((JSON.parse(w.files[ALPHA_FILE]?.text ?? '{}') as { openedDays?: string[] }).openedDays).toEqual(['finished@2026-03-04'])
+
+  await tap(fromCopy, 'day-finished-2026-03-04', 5, 0)
+  expect(await listOrder(fromCopy)).toEqual(FOLD_START.filter(key => key !== 'row-t-2'))
+  expect(await fromCopy.find({ key: 'row-k-1' })).toBeUndefined()
+  await fromCopy.unmount()
+})
+
+test('the fold state is per project: another project starts from the defaults', async ($, on) => {
+  const w = await foldSeed(on)
+  w.db['project:/work/beta'] = [{ id: 'b-1', title: 'beta done', description: '', status: 'finished', priority: 'low', createdAt: noon(2026, 3, 4) }]
+  w.db['collapsed:/work/beta'] = []
+  const ui = await start($, w)
+  await tap(ui, 'day-finished-2026-03-04', 5, 0)
+  expect(await ui.find({ key: 'row-d-2' })).toBeDefined()
+  w.place.root = '/work/beta'
+  await w.clock.advance(2000)
+  expect(await listOrder(ui)).toEqual(['day-finished-2026-03-04'])
+  expect(w.db['days:project:/work/beta']).toBeUndefined()
+  await ui.unmount()
+})
+
+test('a search shows matches inside a folded day and leaves the stored fold state alone', async ($, on) => {
+  const w = await foldSeed(on)
+  const ui = await start($, w)
+  await tap(ui, 'day-todo-2026-03-05', 5, 0)
+  const before = w.files[ALPHA_FILE]?.text
+  await ui.input({ key: 'search-0', text: 'audit', kind: 'change' })
+  expect(await listOrder(ui)).toEqual(['day-finished-2026-03-04', 'row-d-2', 'row-k-1'])
+  expect(await dayProps(ui, 'day-finished-2026-03-04')).toMatchObject({ isFolded: false })
+  await ui.input({ key: 'search-0', text: 'notes', kind: 'change' })
+  expect(await listOrder(ui)).toEqual(['day-todo-2026-03-05', 'row-t-2'])
+  await tap(ui, 'search-clear', 1, 0, 3)
+  expect(await listOrder(ui)).toEqual(['day-todo-2026-03-06', 'row-t-1', 'day-todo-2026-03-05', 'day-finished-2026-03-06', 'day-finished-2026-03-04'])
+  expect(w.files[ALPHA_FILE]?.text).toBe(before)
+  await ui.unmount()
+})
+
+test('folding a day closes an opened task inside it, and a folded status group draws no date lines', async ($, on) => {
+  const w = await foldSeed(on)
+  const ui = await start($, w)
+  await click(ui, 't-2', AT.title)
+  expect(await isOpen(ui, 't-2')).toBe(true)
+  await ui.post({ dayFold: 'todo', day: '2026-03-05' }, { in: 'day-todo-2026-03-05' })
+  expect(await isOpen(ui, 't-2')).toBe(false)
+  expect(await ui.find({ key: 'row-t-2' })).toBeUndefined()
+  await toggleGroup(ui, 'todo')
+  expect((await listOrder(ui)).some(key => key.startsWith('day-todo-'))).toBe(false)
+  await toggleGroup(ui, 'todo')
+  expect(await listOrder(ui)).toEqual(FOLD_START.filter(key => key !== 'row-t-2'))
+  await ui.unmount()
+})
+
+test('stale day keys of a removed status or an emptied day are dropped on the next fold write', async ($, on) => {
+  const w = await foldSeed(on)
+  w.db[DAYS_COPY] = { folded: ['todo@2026-02-02', 'todo@2026-03-06'], opened: ['gone@2026-03-04', 'finished@2026-01-01', 'finished@2026-03-06'] }
+  const ui = await start($, w)
+  expect(await listOrder(ui)).toEqual(['day-todo-2026-03-06', 'day-todo-2026-03-05', 'row-t-2', 'day-finished-2026-03-06', 'row-d-1', 'day-finished-2026-03-04'])
+  await tap(ui, 'day-finished-2026-03-04', 5, 0)
+  expect(w.db[DAYS_COPY]).toEqual({ folded: ['todo@2026-03-06'], opened: ['finished@2026-03-06', 'finished@2026-03-04'] })
   await ui.unmount()
 })

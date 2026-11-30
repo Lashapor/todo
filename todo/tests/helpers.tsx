@@ -3,6 +3,7 @@ import { mock } from 'claude-code/testing'
 import type { Engine, Mounted as MountedAny } from 'claude-code/testing'
 
 import { parseInline } from '../hooks/markdown'
+import { localDayOf } from '../hooks/tasks/dates'
 import { SAVE_PAUSE_MS } from '../hooks/tasks/fields'
 
 export const PANE = {
@@ -477,3 +478,47 @@ export const otherSession = (w: ReturnType<typeof world>, change: (stored: { tit
   change(stored)
   w.db.settings = stored
 }
+
+export const noon = (year: number, month: number, date: number) => new Date(year, month - 1, date, 12).getTime()
+
+export const DAYS_COPY = 'days:project:/work/alpha'
+
+export const openDays = (w: ReturnType<typeof world>, keys: string[]) => {
+  w.db[DAYS_COPY] = { folded: [], opened: keys }
+}
+
+export const openDoneDay = (w: ReturnType<typeof world>, createdAt = 0) => openDays(w, [`finished@${localDayOf(createdAt)}`])
+
+export const seedInOrder = (w: ReturnType<typeof world>, tasks: Record<string, unknown>[], collapsed: string[] = []) => {
+  w.db['project:/work/alpha'] = tasks
+  w.db['order:project:/work/alpha'] = 5
+  w.db['collapsed:/work/alpha'] = collapsed
+}
+
+type CalendarProps = { title: string; cells: { label: string; day: string; isSelected: boolean; isToday: boolean; isOutside: boolean }[] }
+export const CALENDAR_COLUMNS = 28
+const CALENDAR_STEP = CALENDAR_COLUMNS / 7
+const CALENDAR_GRID_TOP = 2.8
+const CALENDAR_CELL = 1.5
+
+export const dateChipOf = async (ui: Mounted, id: string) => (await ui.find({ key: `date-${id}` }))?.props.props as { label: string; isOpen: boolean; isIconOnly?: boolean } | undefined
+export const calendarOf = async (ui: Mounted, id: string) => (await ui.find({ key: `calendar-${id}` }))?.props.props as CalendarProps | undefined
+export const toggleCalendar = (ui: Mounted, id: string) => tap(ui, `date-${id}`, 1, 0, 10)
+
+const calendarPress = async (ui: Mounted, id: string, x: number, y: number) => {
+  await ui.resize({ columns: CALENDAR_COLUMNS, rows: 12, in: `calendar-${id}` })
+  await ui.pointer({ type: 'down', x: Math.floor(x), y: Math.floor(y), fine: { x, y }, button: 'left', in: `calendar-${id}` })
+}
+
+export const stepMonth = (ui: Mounted, id: string, direction: 'previous' | 'next') => calendarPress(ui, id, direction === 'previous' ? 1 : CALENDAR_COLUMNS - 1, 0.8)
+
+export const pickDay = async (ui: Mounted, id: string, day: string) => {
+  const index = ((await calendarOf(ui, id))?.cells ?? []).findIndex(cell => cell.day === day)
+  if (index < 0) throw new Error(`no ${day} in the calendar`)
+  await calendarPress(ui, id, (index % 7) * CALENDAR_STEP + CALENDAR_STEP / 2, CALENDAR_GRID_TOP + Math.floor(index / 7) * CALENDAR_CELL + CALENDAR_CELL / 2)
+}
+
+const keysOf = (node: DrawnNode | string): string[] =>
+  typeof node === 'string' ? [] : [...(typeof node.props?.key === 'string' ? [node.props.key] : []), ...(node.children ?? []).flatMap(child => keysOf(child))]
+
+export const listOrder = async (ui: Mounted) => keysOf((await ui.drawn()) as unknown as DrawnNode).filter(key => /^(day-|row-)/.test(key)).reverse()

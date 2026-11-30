@@ -9,6 +9,7 @@ import {
   groupOf,
   newTask,
   openCreate,
+  openDoneDay,
   PANE,
   rowOf,
   rows,
@@ -58,6 +59,7 @@ test('Enter in the create form adds the task and closes the form, a blank title 
     { id: 'o-2', title: 'busy one', description: '', status: 'ongoing', priority: 'medium', createdAt: 2 },
   ]
   w.db['collapsed:/work/alpha'] = []
+  openDoneDay(w, 1)
   const ui = await start($, w)
   expect(await ui.find({ key: 'new-0' })).toBeUndefined()
   expect(await ui.find({ key: 'create-open' })).toBeDefined()

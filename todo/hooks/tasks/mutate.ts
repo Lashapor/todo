@@ -10,19 +10,20 @@ import { loadProjectData, saveProjectData } from '../storage/project-data'
 import { serially } from '../storage/serially'
 import { isObject } from '../util'
 import { numbered } from './ids'
-import { showCollapsed, showTasks } from './shown'
+import { showCollapsed, showDayFolds, showTasks } from './shown'
 
 export function mutateProject($: EngineInterface, change: (data: ProjectData) => ProjectData) {
   return serially(async () => {
     const entry = await currentProject($)
     if (entry === undefined) return
     const loaded = await loadProjectData($, entry)
-    const next = numbered({ nextNumber: loaded.nextNumber, ...change({ tasks: loaded.tasks, collapsed: loaded.collapsed, nextNumber: loaded.nextNumber }) })
+    const next = numbered({ nextNumber: loaded.nextNumber, dayFolds: loaded.dayFolds, ...change({ tasks: loaded.tasks, collapsed: loaded.collapsed, nextNumber: loaded.nextNumber, ...(loaded.dayFolds === undefined ? {} : { dayFolds: loaded.dayFolds }) }) })
     if (next.tasks.length > 0) await registerDraft($, entry)
     const isDraft = (await readDraftProject($))?.id === entry.id
     if (!isDraft) await saveProjectData($, entry, next, loaded.isFileUsable)
     await showTasks($, next.tasks)
     await showCollapsed($, next.collapsed)
+    await showDayFolds($, next.dayFolds)
   })
 }
 
@@ -66,7 +67,7 @@ export function mutateEntry<T,>($: EngineInterface, entry: Project, change: (dat
     const loaded = await loadProjectData($, entry)
     const changed = change({ tasks: loaded.tasks, collapsed: loaded.collapsed, nextNumber: loaded.nextNumber })
     if (typeof changed === 'string') return changed
-    const data = numbered({ nextNumber: loaded.nextNumber, ...changed.data })
+    const data = numbered({ nextNumber: loaded.nextNumber, dayFolds: loaded.dayFolds, ...changed.data })
     const found = isObject(changed.value) && typeof (changed.value as { id?: unknown }).id === 'string' ? data.tasks.find(task => task.id === (changed.value as { id: string }).id) : undefined
     const outcome = { data, value: (found ?? changed.value) as T }
     if (outcome.data.tasks.length > 0) await registerDraft($, entry)
@@ -75,6 +76,7 @@ export function mutateEntry<T,>($: EngineInterface, entry: Project, change: (dat
     if ((await currentProject($))?.id === entry.id) {
       await showTasks($, outcome.data.tasks)
       await showCollapsed($, outcome.data.collapsed)
+      await showDayFolds($, outcome.data.dayFolds)
     }
     return outcome.value
   })

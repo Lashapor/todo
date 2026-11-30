@@ -2,8 +2,8 @@ import type { EngineInterface } from 'claude-code'
 
 import type { DragTargetMessage, DropMark, ListPart, StatusDef, Task } from '../../types'
 
-import { statusesNow } from '../settings/store'
-import { readCollapsed, readExpandedIds, readOpenIds, readSearchText, readTasks } from '../state'
+import { datedStatusesNow, statusesNow } from '../settings/store'
+import { readCollapsed, readDayFolds, readExpandedIds, readOpenIds, readSearchText, readTasks } from '../state'
 import { chooseDrop, dropLayout, probeOf } from './layout'
 import type { DropLayout } from './layout'
 
@@ -26,7 +26,7 @@ export async function trackDrag($: EngineInterface, message: DragTargetMessage) 
     }
     const list = await readTasks($)
     const statuses = await statusesNow($)
-    const layout = dropLayout(list, statuses, await readCollapsed($), message.dragTarget, await readExpandedIds($))
+    const layout = dropLayout(list, statuses, await readCollapsed($), message.dragTarget, await readExpandedIds($), await datedStatusesNow($), await readDayFolds($))
     liveDrag = { id: message.dragTarget, layout, list, statuses, offset: 0, mark: null, startedAt: now, polled: [] }
   }
   liveDrag = { ...liveDrag, offset: message.offset, mark: message.phase === 'press' ? null : markFor(liveDrag, message.offset, message.grip) }

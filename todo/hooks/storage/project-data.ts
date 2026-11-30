@@ -27,7 +27,7 @@ async function loadRawProjectData($: EngineInterface, entry: Project): Promise<L
   }
   await rememberMtime($, entry.file)
   if (stored.version === OLD_FILE_VERSION) await writeProjectFile($, entry.file, entry, numbered(stored))
-  return { tasks: stored.tasks, collapsed: stored.collapsed, ...counterFrom(stored.nextNumber), isFileUsable: true }
+  return { tasks: stored.tasks, collapsed: stored.collapsed, ...counterFrom(stored.nextNumber), dayFolds: stored.dayFolds, isFileUsable: true }
 }
 
 export async function saveProjectData($: EngineInterface, entry: Project, data: ProjectData, isFileUsable: boolean) {
@@ -48,7 +48,7 @@ export async function pollProjectData($: EngineInterface, entry: Project): Promi
   const stored = await readProjectFile($, entry.file)
   if (stored === undefined) return undefined
   seenMtime.set(entry.file, mtime)
-  return numbered({ tasks: stored.tasks, collapsed: stored.collapsed, ...counterFrom(stored.nextNumber) })
+  return numbered({ tasks: stored.tasks, collapsed: stored.collapsed, ...counterFrom(stored.nextNumber), dayFolds: stored.dayFolds })
 }
 
 export async function adoptProjectFile($: EngineInterface, entry: Project, path: string): Promise<'loaded' | 'written' | 'failed'> {

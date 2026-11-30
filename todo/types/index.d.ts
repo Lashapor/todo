@@ -18,6 +18,7 @@ export type Task = {
   number?: number
   subNumber?: number
   nextSubNumber?: number
+  meetingDate?: string
 }
 export type ChatPlace = 'local' | 'cloud' | 'ssh'
 export type NewChatSetting = { where: ChatPlace; environment?: string; sshHost?: string; sshPort?: string; sshFolder?: string; section?: string }
@@ -32,7 +33,7 @@ export type SubtaskCount = { done: number; total: number; isOpen: boolean }
 export type ChoiceField = 'status' | 'priority' | 'type'
 export type ColorName = 'gray' | 'blue' | 'yellow' | 'green' | 'red' | 'purple' | 'teal' | 'orange' | 'pink' | 'indigo' | 'lime' | 'cyan' | 'brown'
 export type Tone = { ink: string; fill: string; edge: string; base: string }
-export type Settings = { title: TextStep; description: TextStep; status: TextStep; colors: Record<Status, ColorName>; statuses: StatusDef[]; showIds: boolean }
+export type Settings = { title: TextStep; description: TextStep; status: TextStep; colors: Record<Status, ColorName>; statuses: StatusDef[]; showIds: boolean; groupByDate?: Status[] }
 export type SettingField = 'title' | 'description' | 'status'
 export type View = 'list' | 'settings'
 export type Menu = { kind: 'priority' | 'status'; taskId: string } | { kind: 'project' } | null
@@ -91,7 +92,19 @@ export type ProjectChipPart = { kind: 'projectChip'; name: string; fill: string;
 export type SegmentsPart = { kind: 'segments'; field: SettingField; value: TextStep; height: number; isCompact: boolean }
 export type Swatch = Tone & { name: ColorName }
 export type SwatchesPart = { kind: 'swatches'; status: Status; projectId?: string; value: ColorName; options: Swatch[]; height: number; isCompact: boolean }
-export type ActionName = 'delete' | 'remove' | 'edit' | 'deleteSelected' | 'clearSearch' | 'addSubtask' | 'toggleIds' | 'instructionInfo' | 'resetInstruction' | 'chatPlace'
+export type ActionName =
+  | 'delete'
+  | 'remove'
+  | 'edit'
+  | 'deleteSelected'
+  | 'clearSearch'
+  | 'addSubtask'
+  | 'toggleIds'
+  | 'instructionInfo'
+  | 'resetInstruction'
+  | 'chatPlace'
+  | 'groupByDate'
+  | 'groupAllByDate'
 export type ActionPart = { kind: 'action'; action: ActionName; value: string; label: string; tone: 'danger' | 'neutral' | 'plain'; size: TextSize; height: number; isCompact: boolean; isIconOnly?: boolean }
 export type TypeChipPart = { kind: 'typeChip'; id: string; taskType: TaskType; size: TextSize; height: number; isCompact: boolean; isIconOnly?: boolean }
 export type ChatWhere = 'new' | 'here'
@@ -122,6 +135,16 @@ export type EditorPart = { kind: 'editor'; id: string; text: string; size: TextS
 export type FillerPart = { kind: 'filler' }
 export type DropBox = { top: number; height: number }
 export type DropMark = { line: number; indent?: boolean; box?: undefined } | { box: DropBox; line?: undefined; indent?: undefined }
+export type DayFolds = { folded: string[]; opened: string[] }
+export type DayPart = { kind: 'day'; status: Status; day: string; label: string; count: number; isFolded: boolean; height: number; isCompact: boolean }
+export type DayFoldMessage = { dayFold: Status; day: string }
+export type CalendarView = { taskId: string; month: string } | null
+export type DatePart = { kind: 'date'; id: string; label: string; isOpen: boolean; size: TextSize; height: number; isCompact: boolean; isIconOnly?: boolean }
+export type CalendarCell = { label: string; day: string; isSelected: boolean; isToday: boolean; isOutside: boolean }
+export type CalendarPart = { kind: 'calendar'; id: string; title: string; weekdays: string[]; cells: CalendarCell[] }
+export type CalendarStep = 'toggle' | 'previous' | 'next'
+export type CalendarStepMessage = { calendar: string; step: CalendarStep }
+export type CalendarDayMessage = { calendar: string; day: string }
 export type UnderlayPart = { kind: 'underlay'; line: number | null; lineIndent: boolean; box: DropBox | null; isPressed: boolean }
 export type ListPart =
   | FillerPart
@@ -143,6 +166,9 @@ export type ListPart =
   | SectionPart
   | ProjectRowPart
   | ChoicesPart
+  | DatePart
+  | CalendarPart
+  | DayPart
 export type RowMessage = { id: string; target: RowTarget }
 export type GroupMessage = { group: Status }
 export type PickMessage = { id: string; field: MenuField; pick: string }
@@ -192,6 +218,9 @@ export type ListMessage =
   | SolidMessage
   | SectionMessage
   | ProjectToggleMessage
+  | CalendarStepMessage
+  | CalendarDayMessage
+  | DayFoldMessage
 
 declare module 'claude-code' {
   interface McpToolInputs {
@@ -237,6 +266,8 @@ declare module 'claude-code' {
       fieldDrafts: Shaped<Record<string, FieldDraft>>
       instructionDrafts: Shaped<Record<string, InstructionDraft>>
       openInfoIds: Shaped<string[]>
+      calendar: Shaped<CalendarView>
+      dayFolds: Shaped<DayFolds>
     }
   }
 }

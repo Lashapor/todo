@@ -4,14 +4,25 @@ import type { StatusDef } from '../../types'
 
 import { clearProjectError, updatePathDrafts, updatePendingStatusRemove } from '../state'
 import { addStatus, askStatusRemove, confirmStatusRemove, renameStatus, saveStatus, setColor } from '../statuses/edit'
-import { ANCHOR_STATUSES, cleanStatusName, DEFAULT_TODO, NEW_STATUS_ID, statusKey } from '../statuses/list'
-import { COLOR_ORDER, DANGER_EDGE, SETTINGS_CONTROL_HEIGHT, SWATCH_STEP, SWATCHES } from '../theme'
+import { ANCHOR_STATUSES, chipOf, cleanStatusName, DEFAULT_TODO, NEW_STATUS_ID, statusKey } from '../statuses/list'
+import {
+  COLOR_ORDER,
+  DANGER_EDGE,
+  DATE_GROUP_HELP,
+  DATE_GROUP_TITLE,
+  ID_SWITCH_WIDTH,
+  QUICK_ACTION_WIDTH,
+  SETTINGS_CONTROL_HEIGHT,
+  SWATCH_STEP,
+  SWATCHES,
+} from '../theme'
 import { round2 } from '../util'
 import type { View } from '../view'
 import type { PanelControls } from './panel-controls'
+import { setAllDateGroups, toggleDateGroup } from './store'
 
 export function statusRowsOf($: EngineInterface, v: View, panelControls: PanelControls) {
-  const { Box, Button, entryHint, errorLine, Input, isTerminal, list, part, pathRound, projectName, statuses, statusRemoving, Text } = v
+  const { Box, Button, datedStatuses, entryHint, errorLine, groupLabelWidth, Input, isTerminal, list, part, pathRound, projectName, statuses, statusRemoving, Text } = v
   const { draftText, solid } = panelControls
 
   const statusSwatches = (status: StatusDef) =>
@@ -102,7 +113,63 @@ export function statusRowsOf($: EngineInterface, v: View, panelControls: PanelCo
     </Box>
   )
 
-  return { statusRow, addStatusField }
+  const statusChip = (status: StatusDef) => {
+    const chip = chipOf(status.id, statuses)
+    return isTerminal ? (
+      <Text color={chip.ink}>{chip.label}</Text>
+    ) : (
+      <Box borderStyle="single" borderColor={chip.edge} backgroundColor={chip.fill} padding={0} paddingX={0.9} flexShrink={1} minWidth={0}>
+        <Text size="caption" weight="medium" color={chip.ink} wrap="truncate-end">
+          {chip.label}
+        </Text>
+      </Box>
+    )
+  }
+
+  const quickAction = (key: string, value: 'all' | 'none', label: string) =>
+    part(
+      key,
+      { kind: 'action', action: 'groupAllByDate', value, label, tone: 'neutral', size: 'footnote', height: SETTINGS_CONTROL_HEIGHT, isCompact: isTerminal },
+      isTerminal ? 1 : SETTINGS_CONTROL_HEIGHT,
+      isTerminal ? label.length + 1 : QUICK_ACTION_WIDTH,
+    ) ?? <Button key={key} plain label={label} onPress={() => setAllDateGroups($, value === 'all')} />
+
+  const dateGroupRow = (status: StatusDef) => {
+    const label = datedStatuses.includes(status.id) ? 'On' : 'Off'
+    return (
+      <Box key={`date-group-row-${status.id}`} flexDirection="row" alignItems="center" gap="xs">
+        <Box width={round2(groupLabelWidth + 2.4)} flexShrink={0} flexDirection="row">
+          {statusChip(status)}
+        </Box>
+        {part(
+          `date-group-${status.id}`,
+          { kind: 'action', action: 'groupByDate', value: status.id, label, tone: 'neutral', size: 'footnote', height: SETTINGS_CONTROL_HEIGHT, isCompact: isTerminal },
+          isTerminal ? 1 : SETTINGS_CONTROL_HEIGHT,
+          isTerminal ? 4 : ID_SWITCH_WIDTH,
+        ) ?? <Button key={`date-group-${status.id}`} plain label={label} onPress={() => toggleDateGroup($, status.id)} />}
+      </Box>
+    )
+  }
+
+  const dateGroupBlock = () => (
+    <Box key="date-groups" flexDirection="column" gap="xs" paddingTop={0.6}>
+      <Box flexDirection="row" alignItems="center" gap="xs">
+        <Box flexGrow={1} flexShrink={1} minWidth={0}>
+          <Text size="footnote" weight="semibold">
+            {DATE_GROUP_TITLE}
+          </Text>
+        </Box>
+        {quickAction('date-group-all', 'all', 'All')}
+        {quickAction('date-group-none', 'none', 'None')}
+      </Box>
+      <Text size="caption" dimColor>
+        {DATE_GROUP_HELP}
+      </Text>
+      {statuses.map(dateGroupRow)}
+    </Box>
+  )
+
+  return { statusRow, addStatusField, dateGroupBlock }
 }
 
 export type StatusRows = ReturnType<typeof statusRowsOf>

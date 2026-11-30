@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Task } from '../types'
 import { chooseDrop, dropLayout } from '../hooks/drag/layout'
 import { DEFAULT_STATUSES } from '../hooks/statuses/list'
+import { DAY_HEIGHT, GROUP_HEIGHT, HAIRLINE_HEIGHT, ROW_HEIGHT } from '../hooks/theme'
 
 import {
   ALPHA_FILE,
@@ -22,9 +23,13 @@ import {
   groupTitles,
   HOME,
   lineTop,
+  listOrder,
   menuOf,
+  noon,
+  openDays,
   poll,
   rowOf,
+  seedInOrder,
   start,
   tap,
   threeInOneGroup,
@@ -443,5 +448,134 @@ test('dropping a task on a row makes it that task\'s subtask with a box mark, an
   expect(fileOf(w).tasks.find(task => task.id === 'r-3')?.parentId).toBeUndefined()
   const decisions = (w.files[`${HOME}/ToDo/drag-debug.log`]?.text ?? '').trim().split('\n').map(line => (JSON.parse(line) as { decision: string }).decision)
   expect(decisions).toEqual(['nest', 'unnest', 'nest', 'header'])
+  await ui.unmount()
+})
+
+const dated = (id: string, status: string, createdAt: number, extra: Record<string, unknown> = {}) =>
+  ({ id, title: id, description: '', status, priority: 'low', type: 'feature', createdAt, ...extra }) as Task
+const OPEN_DAYS = { folded: [], opened: ['finished@2026-03-06', 'finished@2026-03-05'] }
+const at3 = (value: number | undefined) => Number((value ?? Number.NaN).toFixed(3))
+
+test('the drop layout counts one sub-header per day bucket of a grouped status, so every row below sits that much lower', () => {
+  const list = [dated('t-1', 'todo', noon(2026, 3, 6)), dated('d-1', 'finished', noon(2026, 3, 6)), dated('d-2', 'finished', noon(2026, 3, 6)), dated('d-3', 'finished', noon(2026, 3, 5)), dated('n-1', 'todo', noon(2026, 3, 1))]
+  const statuses = [...DEFAULT_STATUSES.slice(0, 3), DEFAULT_STATUSES[3] ?? { id: 'finished', name: 'Done', color: 'green' as const }]
+  const flat = dropLayout(list, statuses, [], 'd-1')
+  const grouped = dropLayout(list, statuses, [], 'd-1', [], ['finished'], OPEN_DAYS)
+  const top = (layout: typeof flat, id: string) => layout.rows.find(row => row.id === id)?.top
+  const doneTop = grouped.headers.find(header => header.status === 'finished')?.top ?? 0
+  expect(top(grouped, 't-1')).toBe(top(flat, 't-1'))
+  expect(at3(top(grouped, 'd-1'))).toBe(at3(doneTop + GROUP_HEIGHT + DAY_HEIGHT))
+  expect(at3(top(grouped, 'd-2'))).toBe(at3(doneTop + GROUP_HEIGHT + DAY_HEIGHT + ROW_HEIGHT + HAIRLINE_HEIGHT))
+  expect(at3(top(grouped, 'd-3'))).toBe(at3(doneTop + GROUP_HEIGHT + 2 * DAY_HEIGHT + 2 * ROW_HEIGHT + HAIRLINE_HEIGHT))
+  expect(at3(grouped.height)).toBe(at3(flat.height + 2 * DAY_HEIGHT - HAIRLINE_HEIGHT))
+  expect(grouped.buckets.map(bucket => [bucket.status, bucket.ids])).toEqual([
+    ['finished', ['d-1', 'd-2']],
+    ['finished', ['d-3']],
+  ])
+
+  const d3 = top(grouped, 'd-3') ?? 0
+  expect(chooseDrop(grouped, list, statuses, 'd-1', d3 - DAY_HEIGHT / 2)).toBeUndefined()
+  expect(chooseDrop(grouped, list, statuses, 'd-1', d3 + 0.2)).toBeUndefined()
+  expect(chooseDrop(grouped, list, statuses, 'd-1', d3 + ROW_HEIGHT / 2)).toMatchObject({ kind: 'nest', parentId: 'd-3' })
+  const ownEnd = chooseDrop(grouped, list, statuses, 'd-1', d3 - DAY_HEIGHT - 0.1)
+  expect(ownEnd).toMatchObject({ kind: 'slot', mark: { line: at3(d3 - DAY_HEIGHT) } })
+  expect(ownEnd?.kind === 'slot' ? ownEnd.slot.index : -1).toBe(1)
+  expect(chooseDrop(grouped, list, statuses, 't-1', d3 + 0.2)).toMatchObject({ kind: 'header', status: 'finished', mark: { box: { top: at3(doneTop), height: GROUP_HEIGHT } } })
+  expect(chooseDrop(grouped, list, statuses, 't-1', d3 - DAY_HEIGHT / 2)).toMatchObject({ kind: 'header', status: 'finished' })
+})
+
+const bucketSeed = async (on: Parameters<typeof world>[0]) => {
+  const w = world(on)
+  await w.clock.set(noon(2026, 3, 20))
+  seedInOrder(w, [
+    { id: 't-1', title: 'open item', description: '', status: 'todo', priority: 'high', createdAt: noon(2026, 3, 6) },
+    { id: 'd-1', title: 'alpha notes', description: '', status: 'finished', priority: 'low', createdAt: noon(2026, 3, 6) },
+    { id: 'd-2', title: 'beta notes', description: '', status: 'finished', priority: 'low', createdAt: noon(2026, 3, 6) },
+    { id: 'd-3', title: 'gamma notes', description: '', status: 'finished', priority: 'low', createdAt: noon(2026, 3, 2), meetingDate: '2026-03-05' },
+  ])
+  openDays(w, OPEN_DAYS.opened)
+  return w
+}
+
+const release = (ui: Awaited<ReturnType<typeof start>>, id: string, y: number) =>
+  ui.pointer({ type: 'up', x: 15, y: Math.floor(y + CENTER_BELOW_GRIP), fine: { x: 15.5, y: y + CENTER_BELOW_GRIP }, button: 'left', in: `row-${id}` })
+
+const layoutNow = (w: ReturnType<typeof world>, id: string) => dropLayout(w.fileTasks() as unknown as Task[], DEFAULT_STATUSES, [], id, [], ['finished'], OPEN_DAYS)
+const rowTop = (w: ReturnType<typeof world>, dragged: string, id: string) => layoutNow(w, dragged).rows.find(row => row.id === id)?.top ?? 0
+const movesTo = (w: ReturnType<typeof world>, dragged: string, probe: number) => probe - rowTop(w, dragged, dragged) - CENTER_BELOW_GRIP
+
+test('inside a grouped status a task reorders within its own day bucket, and a release over another bucket shows nothing and changes nothing', async ($, on) => {
+  const w = await bucketSeed(on)
+  const ui = await start($, w)
+  const d3 = rowTop(w, 'd-1', 'd-3')
+
+  const overHeader = movesTo(w, 'd-1', d3 - DAY_HEIGHT / 2)
+  await drag(ui, 'd-1', [0.9, overHeader], false)
+  await poll(ui)
+  expect(await lineTop(ui)).toBeNull()
+  expect(await dropBox(ui)).toBeNull()
+  const before = w.files[ALPHA_FILE]?.text
+  await release(ui, 'd-1', overHeader)
+  expect(w.files[ALPHA_FILE]?.text).toBe(before)
+  await drag(ui, 'd-1', [0.9, movesTo(w, 'd-1', d3 + 0.15)])
+  expect(w.files[ALPHA_FILE]?.text).toBe(before)
+
+  await drag(ui, 'd-1', [0.9, movesTo(w, 'd-1', d3 - DAY_HEIGHT - 0.1)])
+  expect(w.fileTasks().map(task => task.id)).toEqual(['t-1', 'd-2', 'd-1', 'd-3'])
+  expect(await listOrder(ui)).toEqual(['row-t-1', 'day-finished-2026-03-06', 'row-d-2', 'row-d-1', 'day-finished-2026-03-05', 'row-d-3'])
+  await ui.unmount()
+})
+
+test('a task from another status dropped anywhere on a grouped status gets the whole-group mark, changes only its status, and lands in its own day bucket', async ($, on) => {
+  const w = await bucketSeed(on)
+  const ui = await start($, w)
+  const d3 = rowTop(w, 't-1', 'd-3')
+  const doneTop = layoutNow(w, 't-1').headers.find(header => header.status === 'finished')?.top ?? 0
+
+  const overHeader = movesTo(w, 't-1', d3 - DAY_HEIGHT / 2)
+  await drag(ui, 't-1', [0.9, overHeader], false)
+  await poll(ui)
+  expect(await lineTop(ui)).toBeNull()
+  expect((await dropBox(ui))?.top).toBe(at3(doneTop))
+  await release(ui, 't-1', overHeader)
+  const moved = w.fileTasks().find(task => task.id === 't-1') as Record<string, unknown> | undefined
+  expect(moved).toMatchObject({ status: 'finished', createdAt: noon(2026, 3, 6) })
+  expect(moved?.meetingDate).toBeUndefined()
+  expect(await listOrder(ui)).toEqual(['day-finished-2026-03-06', 'row-t-1', 'row-d-1', 'row-d-2', 'day-finished-2026-03-05', 'row-d-3'])
+
+  await drag(ui, 'd-3', [0.9, movesTo(w, 'd-3', rowTop(w, 'd-3', 'd-1') + ROW_HEIGHT / 2)])
+  expect(w.fileTasks().find(task => task.id === 'd-3')).toMatchObject({ parentId: 'd-1', meetingDate: '2026-03-05' })
+  await ui.unmount()
+})
+
+test('a folded day counts as its date line only in the drop layout, and a task from another status dropped into Done lands in its folded day with its date unchanged', async ($, on) => {
+  const list = [dated('t-1', 'todo', noon(2026, 3, 6)), dated('d-1', 'finished', noon(2026, 3, 6)), dated('d-2', 'finished', noon(2026, 3, 6)), dated('d-3', 'finished', noon(2026, 3, 5))]
+  const open = dropLayout(list, DEFAULT_STATUSES, [], 't-1', [], ['finished'], OPEN_DAYS)
+  const shut = dropLayout(list, DEFAULT_STATUSES, [], 't-1', [], ['finished'])
+  expect(at3(shut.height)).toBe(at3(open.height - 3 * ROW_HEIGHT - HAIRLINE_HEIGHT))
+  expect(shut.rows.map(row => row.id)).toEqual(['t-1'])
+  expect(shut.buckets.map(bucket => at3(bucket.to - bucket.from))).toEqual([DAY_HEIGHT, DAY_HEIGHT])
+
+  const w = world(on)
+  await w.clock.set(noon(2026, 3, 20))
+  seedInOrder(w, [
+    { id: 't-1', title: 'open item', description: '', status: 'todo', priority: 'high', createdAt: noon(2026, 3, 6) },
+    { id: 'd-1', title: 'alpha notes', description: '', status: 'finished', priority: 'low', createdAt: noon(2026, 3, 6) },
+    { id: 'd-3', title: 'gamma notes', description: '', status: 'finished', priority: 'low', createdAt: noon(2026, 3, 2), meetingDate: '2026-03-05' },
+  ])
+  const ui = await start($, w)
+  const now = dropLayout(w.fileTasks() as unknown as Task[], DEFAULT_STATUSES, [], 't-1', [], ['finished'])
+  const doneTop = now.headers.find(header => header.status === 'finished')?.top ?? 0
+  const secondLine = (now.buckets[1]?.from ?? 0) + DAY_HEIGHT / 2
+  const over = secondLine - (now.rows.find(row => row.id === 't-1')?.top ?? 0) - CENTER_BELOW_GRIP
+  await drag(ui, 't-1', [0.9, over], false)
+  await poll(ui)
+  expect((await dropBox(ui))?.top).toBe(at3(doneTop))
+  await ui.pointer({ type: 'up', x: 15, y: Math.floor(over + CENTER_BELOW_GRIP), fine: { x: 15.5, y: over + CENTER_BELOW_GRIP }, button: 'left', in: 'row-t-1' })
+  const moved = w.fileTasks().find(task => task.id === 't-1') as Record<string, unknown> | undefined
+  expect(moved).toMatchObject({ status: 'finished' })
+  expect(moved?.meetingDate).toBeUndefined()
+  expect(await listOrder(ui)).toEqual(['day-finished-2026-03-06', 'day-finished-2026-03-05'])
+  expect(((await ui.find({ key: 'day-finished-2026-03-06' }))?.props.props as { count: number }).count).toBe(2)
   await ui.unmount()
 })

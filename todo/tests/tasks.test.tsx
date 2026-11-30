@@ -1,19 +1,30 @@
 import { expect, test } from 'claude-code/testing'
 
+import { dayText, daysInMonth, firstWeekdayOf, isDay, localDayOf, monthGrid, monthTitle, nextMonth, parseDay, previousMonth } from '../hooks/tasks/dates'
+import { dayBuckets, formatDate, meetingDayOf } from '../hooks/tasks/model'
+import type { Task } from '../types'
+
 import {
+  ALPHA_FILE,
   AT,
+  calendarOf,
   CHIP_X,
   click,
+  dateChipOf,
   familySeed,
   groupOf,
+  noon,
+  pickDay,
   pressChip,
   rowOf,
   rowProps,
   rows,
+  seedInOrder,
   seedThree,
   start,
   submitCreate,
   tap,
+  toggleCalendar,
   toggleGroup,
   world,
 } from './helpers'
@@ -231,5 +242,82 @@ test('the + Subtask chip sits under the description in read and edit mode, not i
   await click(ui, 'u-2', AT.title)
   const empty = await order('u-2', '"key":"description-u-2"')
   expect(empty.chip).toBeGreaterThan(empty.body)
+  await ui.unmount()
+})
+
+test('the date module counts month lengths with leap years, starts weeks on Monday, steps months across a year end, and parses and formats days', () => {
+  expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(month => daysInMonth(2026, month))).toEqual([31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31])
+  expect([daysInMonth(2024, 2), daysInMonth(2000, 2), daysInMonth(1900, 2), daysInMonth(2023, 2)]).toEqual([29, 29, 28, 28])
+  expect([firstWeekdayOf(2024, 1), firstWeekdayOf(2025, 3), firstWeekdayOf(2026, 2), firstWeekdayOf(2026, 11)]).toEqual([0, 5, 6, 6])
+  for (let month = 1; month <= 12; month += 1) expect(firstWeekdayOf(2027, month)).toBe((new Date(2027, month - 1, 1, 12).getDay() + 6) % 7)
+  expect([previousMonth('2026-01'), nextMonth('2025-12'), nextMonth('2026-11'), previousMonth('2026-03')]).toEqual(['2025-12', '2026-01', '2026-12', '2026-02'])
+  expect(parseDay('2024-02-29')).toEqual({ year: 2024, month: 2, date: 29 })
+  expect([parseDay('2023-02-29'), parseDay('2026-02-30'), parseDay('2026-13-01'), parseDay('2026-1-5'), parseDay('2026-03-04T10:00'), parseDay(20260304), parseDay(undefined)]).toEqual([undefined, undefined, undefined, undefined, undefined, undefined, undefined])
+  expect([isDay('2026-03-04'), isDay('2026-00-04')]).toEqual([true, false])
+  expect(dayText({ year: 2026, month: 3, date: 4 })).toBe('2026-03-04')
+  expect(localDayOf(noon(2026, 3, 4))).toBe('2026-03-04')
+  expect([formatDate('2026-03-04'), formatDate(noon(2026, 12, 31))]).toEqual(['Mar 4, 2026', 'Dec 31, 2026'])
+  expect(monthTitle('2026-11')).toBe('November 2026')
+  const grid = monthGrid('2026-11')
+  expect(grid).toHaveLength(42)
+  expect([grid[0], grid[6], grid[35], grid[41]].map(parts => (parts === undefined ? '' : dayText(parts)))).toEqual(['2026-10-26', '2026-11-01', '2026-11-30', '2026-12-06'])
+})
+
+test('the meeting day is the stored date when it is a valid day, else the creation day, and buckets run newest day first in the given order', () => {
+  const task = (id: string, createdAt: number, meetingDate?: unknown) => ({ id, title: id, description: '', status: 'finished', priority: 'low', type: 'feature', createdAt, ...(meetingDate === undefined ? {} : { meetingDate }) }) as Task
+  expect(meetingDayOf(task('a', noon(2026, 3, 4)))).toBe('2026-03-04')
+  expect(meetingDayOf(task('b', noon(2026, 3, 4), '2026-03-09'))).toBe('2026-03-09')
+  expect(meetingDayOf(task('c', noon(2026, 3, 4), '2026-02-30'))).toBe('2026-03-04')
+  expect(meetingDayOf(task('d', noon(2026, 3, 4), 17))).toBe('2026-03-04')
+  const buckets = dayBuckets([task('one', noon(2026, 3, 4)), task('two', noon(2026, 3, 1), '2026-03-06'), task('three', noon(2026, 3, 6)), task('four', noon(2026, 3, 5), '2026-03-04')])
+  expect(buckets.map(bucket => [bucket.day, bucket.tasks.map(one => one.id)])).toEqual([
+    ['2026-03-06', ['two', 'three']],
+    ['2026-03-04', ['one', 'four']],
+  ])
+})
+
+test('a task shows its creation day as the meeting date until a day is picked, which is stored as YYYY-MM-DD and leaves createdAt, id and number alone, also after a reload', async ($, on) => {
+  const w = world(on)
+  await w.clock.set(noon(2026, 3, 20))
+  const createdAt = noon(2026, 3, 4)
+  seedInOrder(w, [{ id: 'm-1', title: 'weekly sync', description: 'agenda', status: 'todo', priority: 'high', createdAt }])
+  const ui = await start($, w)
+  await click(ui, 'm-1', AT.title)
+  expect((await dateChipOf(ui, 'm-1'))?.label).toBe('Mar 4, 2026')
+  const before = JSON.parse(w.files[ALPHA_FILE]?.text ?? '{}') as { tasks: Record<string, unknown>[] }
+  expect(before.tasks[0]?.meetingDate).toBeUndefined()
+
+  await toggleCalendar(ui, 'm-1')
+  await pickDay(ui, 'm-1', '2026-03-12')
+  const saved = (JSON.parse(w.files[ALPHA_FILE]?.text ?? '{}') as { tasks: Record<string, unknown>[] }).tasks[0]
+  expect(saved).toMatchObject({ id: 'm-1', createdAt, number: 1, meetingDate: '2026-03-12' })
+  expect(saved?.updatedAt).toBe(noon(2026, 3, 20))
+  expect((w.db['project:/work/alpha'] as Record<string, unknown>[])[0]?.meetingDate).toBe('2026-03-12')
+  expect((await dateChipOf(ui, 'm-1'))?.label).toBe('Mar 12, 2026')
+  expect(await calendarOf(ui, 'm-1')).toBeUndefined()
+  await ui.unmount()
+
+  const again = await start($, w)
+  await click(again, 'm-1', AT.title)
+  expect((await dateChipOf(again, 'm-1'))?.label).toBe('Mar 12, 2026')
+  expect((await rowOf(again, /weekly sync/))?.props.id).toBe('m-1')
+  await again.unmount()
+})
+
+test('a subtask has its own meeting date and the same picker in its opened card', async ($, on) => {
+  const w = world(on)
+  await w.clock.set(noon(2026, 3, 20))
+  seedInOrder(w, [
+    { id: 'p-1', title: 'planning', description: 'x', status: 'todo', priority: 'high', createdAt: noon(2026, 3, 2) },
+    { id: 'k-1', title: 'follow up', description: 'y', status: 'todo', priority: 'low', createdAt: noon(2026, 3, 3), parentId: 'p-1' },
+  ])
+  const ui = await start($, w)
+  await click(ui, 'p-1', CHIP_X)
+  await click(ui, 'k-1', AT.title)
+  expect((await dateChipOf(ui, 'k-1'))?.label).toBe('Mar 3, 2026')
+  await toggleCalendar(ui, 'k-1')
+  await pickDay(ui, 'k-1', '2026-03-18')
+  expect(w.fileTasks().find(task => task.id === 'k-1')).toMatchObject({ parentId: 'p-1', meetingDate: '2026-03-18' })
+  expect((w.fileTasks().find(task => task.id === 'p-1') as Record<string, unknown> | undefined)?.meetingDate).toBeUndefined()
   await ui.unmount()
 })

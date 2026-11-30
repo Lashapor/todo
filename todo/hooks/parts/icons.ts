@@ -10,6 +10,8 @@ const outlineSquare = (px: number, stroke: string) =>
 const chevron = (px: number, path: string, stroke: string) =>
   `${SVG_HEAD} width="${px}" height="${px}" viewBox="0 0 12 12"><path d="${path}" fill="none" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 export const ICON_GRAY = '#8a8f98'
+const smallChevron = (path: string) =>
+  `${SVG_HEAD} width="10" height="10" viewBox="0 0 10 10"><path d="${path}" fill="none" stroke="${ICON_GRAY}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 const FEATURE_BLUE = '#4688ec'
 const BUG_RED = '#e2584a'
 const EPIC_PURPLE = '#a45cf0'
@@ -28,6 +30,7 @@ export const ICON = {
   selected: (px: number) => filledSquare(px, '#2f6fed', whiteCheck),
   empty: (px: number) => outlineSquare(px, ICON_GRAY),
   right: (px: number) => chevron(px, 'M4.5 2.5L8 6l-3.5 3.5', ICON_GRAY),
+  left: (px: number) => chevron(px, 'M7.5 2.5L4 6l3.5 3.5', ICON_GRAY),
   down: (px: number) => chevron(px, 'M2.5 4.5L6 8l3.5-3.5', ICON_GRAY),
   tick: (px: number) => chevron(px, 'M2.4 6.3l2.3 2.3 4.9-5', '#2f6fed'),
   sparkle: () =>
@@ -40,6 +43,10 @@ export const ICON = {
     `${SVG_HEAD} width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="${ICON_GRAY}" stroke-width="1.6" stroke-linecap="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>`,
   trash: () =>
     `${SVG_HEAD} width="16" height="16" viewBox="0 0 16 16"><path fill="${BUG_RED}" d="M6.5 1h3a1 1 0 0 1 1 1v1H14a.5.5 0 0 1 .5.5V4a.5.5 0 0 1-.5.5H2a.5.5 0 0 1-.5-.5v-.5A.5.5 0 0 1 2 3h3.5V2a1 1 0 0 1 1-1z"/><path fill="${BUG_RED}" d="M3 5.5h10l-.8 8.6A1.5 1.5 0 0 1 10.7 15.5H5.3a1.5 1.5 0 0 1-1.5-1.4z"/><path d="M6.5 7.5v5.5M9.5 7.5v5.5" stroke="#ffffff" stroke-width="1" stroke-linecap="round"/></svg>`,
+  dayRight: () => smallChevron('M3.75 2L6.75 5l-3 3'),
+  dayDown: () => smallChevron('M2 3.75L5 6.75l3-3'),
+  calendar: (stroke = ICON_GRAY) =>
+    `${SVG_HEAD} width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="${stroke}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="11" rx="2.2"/><path d="M2 6.6h12M5.4 1.6v2.8M10.6 1.6v2.8"/></svg>`,
   sliders: (px: number, stroke: string) =>
     `${SVG_HEAD} width="${px}" height="${px}" viewBox="0 0 16 16" fill="none" stroke="${stroke}" stroke-width="1.4" stroke-linecap="round"><path d="M2 4h12M2 8h12M2 12h12"/><circle cx="5.5" cy="4" r="1.7" fill="${stroke}"/><circle cx="10.5" cy="8" r="1.7" fill="${stroke}"/><circle cx="7.5" cy="12" r="1.7" fill="${stroke}"/></svg>`,
 }

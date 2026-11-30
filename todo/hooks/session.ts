@@ -26,7 +26,7 @@ import { homeFolder } from './storage/paths'
 import { pollProjectData } from './storage/project-data'
 import { serially } from './storage/serially'
 import { settleAll } from './tasks/fields'
-import { showCollapsed, showTasks } from './tasks/shown'
+import { showCollapsed, showDayFolds, showTasks } from './tasks/shown'
 import { sameJson } from './util'
 
 export const SYNC_MS = 2000
@@ -91,6 +91,7 @@ export async function refresh($: EngineInterface) {
     if (polled === undefined) return
     await showTasks($, polled.tasks)
     await showCollapsed($, polled.collapsed)
+    await showDayFolds($, polled.dayFolds)
   })
 }
 

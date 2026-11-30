@@ -1,16 +1,20 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { Status, Task } from '../../types'
+import type { DayFolds, Status, Task } from '../../types'
 
 import {
+  readCalendar,
   readCollapsed,
+  readDayFolds,
   readEditingIds,
   readMenu,
   readOpenIds,
   readPendingTaskDelete,
   readSelectedIds,
   readTasks,
+  updateCalendar,
   updateCollapsed,
+  updateDayFolds,
   updateEditingIds,
   updateMenu,
   updateOpenIds,
@@ -33,11 +37,18 @@ async function pruneUi($: EngineInterface, list: readonly Task[]) {
   if (current !== null && current.kind !== 'project' && !ids.has(current.taskId)) await updateMenu($, () => null)
   const pending = await readPendingTaskDelete($)
   if (pending !== null && !pending.ids.some(id => ids.has(id))) await updatePendingTaskDelete($, () => null)
+  const calendar = await readCalendar($)
+  if (calendar !== null && !ids.has(calendar.taskId)) await updateCalendar($, () => null)
 }
 
 export async function showTasks($: EngineInterface, list: Task[]) {
   if (!sameJson(await readTasks($), list)) await updateTasks($, () => list)
   await pruneUi($, list)
+}
+
+export async function showDayFolds($: EngineInterface, folds: DayFolds | undefined) {
+  const shown = folds ?? { folded: [], opened: [] }
+  if (!sameJson(await readDayFolds($), shown)) await updateDayFolds($, () => shown)
 }
 
 export async function showCollapsed($: EngineInterface, list: Status[]) {

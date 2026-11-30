@@ -4,9 +4,11 @@ import type { Priority, Status } from '../../types'
 
 import { statusesNow } from '../settings/store'
 import {
+  closeCalendar,
   closeMenu,
   PANE,
   readCollapsed,
+  readDayFolds,
   readMenu,
   readOpenIds,
   readPendingTaskDelete,
@@ -19,6 +21,7 @@ import {
 } from '../state'
 import { isDone, isKnownStatus, shownStatusOf } from '../statuses/list'
 import { toggleId } from '../util'
+import { isDayFolded, liveDayFolds, NO_DAY_FOLDS, tasksOnDay, toggledDayFolds } from './day-folds'
 import { settleClosed, settleTask } from './fields'
 import { NEXT_TYPE } from './model'
 import { finishPatch, mutateProject, mutateTasks, patchTask, statusPatch } from './mutate'
@@ -45,8 +48,12 @@ export async function pickPriority($: EngineInterface, id: string, priority: Pri
 
 async function closeTasksIn($: EngineInterface, status: Status) {
   const statuses = await statusesNow($)
-  const inGroup = new Set((await readTasks($)).filter(task => shownStatusOf(statuses, task.status).id === status).map(task => task.id))
+  return closeTasks($, new Set((await readTasks($)).filter(task => shownStatusOf(statuses, task.status).id === status).map(task => task.id)))
+}
+
+async function closeTasks($: EngineInterface, inGroup: ReadonlySet<string>) {
   const keep = (ids: readonly string[]) => ids.filter(id => !inGroup.has(id))
+  await closeCalendar($)
   await updateOpenIds($, keep)
   await updateEditingIds($, keep)
   await settleClosed($)
@@ -62,8 +69,18 @@ export async function toggleGroup($: EngineInterface, status: Status) {
   }))
 }
 
+export async function toggleDay($: EngineInterface, status: Status, day: string) {
+  const statuses = await statusesNow($)
+  if (!isDayFolded(await readDayFolds($), status, day)) {
+    const list = await readTasks($)
+    await closeTasks($, withSubtasks(list, tasksOnDay(list, statuses, status, day)))
+  }
+  await mutateProject($, data => ({ ...data, dayFolds: liveDayFolds(toggledDayFolds(data.dayFolds ?? NO_DAY_FOLDS, status, day), data.tasks, statuses) }))
+}
+
 export async function openTask($: EngineInterface, id: string) {
   await closeMenu($)
+  await closeCalendar($)
   const isOpen = (await readOpenIds($)).includes(id)
   if (isOpen) {
     await updateOpenIds($, ids => ids.filter(one => one !== id))

@@ -1,5 +1,8 @@
 import type {
   ActionMessage,
+  CalendarDayMessage,
+  CalendarStepMessage,
+  DayFoldMessage,
   ChatMessage,
   ChoiceField,
   DragMessage,
@@ -55,6 +58,13 @@ export const isPickMessage = (value: unknown): value is PickMessage =>
 export const isSegmentMessage = (value: unknown): value is SegmentMessage => isObject(value) && isSettingField(value.setting) && isStep(value.step)
 
 export const isActionMessage = (value: unknown): value is ActionMessage =>
-  isObject(value) && typeof value.value === 'string' && (value.action === 'delete' || value.action === 'remove' || value.action === 'edit' || value.action === 'deleteSelected' || value.action === 'clearSearch' || value.action === 'addSubtask' || value.action === 'toggleIds' || value.action === 'instructionInfo' || value.action === 'resetInstruction' || value.action === 'chatPlace')
+  isObject(value) && typeof value.value === 'string' && (value.action === 'delete' || value.action === 'remove' || value.action === 'edit' || value.action === 'deleteSelected' || value.action === 'clearSearch' || value.action === 'addSubtask' || value.action === 'toggleIds' || value.action === 'instructionInfo' || value.action === 'resetInstruction' || value.action === 'chatPlace' || value.action === 'groupByDate' || value.action === 'groupAllByDate')
+
+export const isCalendarStepMessage = (value: unknown): value is CalendarStepMessage =>
+  isObject(value) && typeof value.calendar === 'string' && (value.step === 'toggle' || value.step === 'previous' || value.step === 'next')
+
+export const isCalendarDayMessage = (value: unknown): value is CalendarDayMessage => isObject(value) && typeof value.calendar === 'string' && typeof value.day === 'string'
+
+export const isDayFoldMessage = (value: unknown): value is DayFoldMessage => isObject(value) && typeof value.dayFold === 'string' && typeof value.day === 'string'
 
 export const isNotesMessage = (value: unknown): value is NotesMessage => isObject(value) && typeof value.edit === 'string'

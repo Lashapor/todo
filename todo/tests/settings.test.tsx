@@ -4,18 +4,26 @@ import {
   AT,
   click,
   COLUMNS,
+  DEFAULT_LIST,
   fieldKey,
   groupOf,
   isSectionOpen,
+  listOrder,
   menuOf,
+  noon,
+  openDays,
+  openDoneDay,
   openProjectForm,
   openSettings,
   otherSession,
+  pressChip,
+  seedInOrder,
   start,
   storedStatuses,
   svgsIn,
   tap,
   toggleSection,
+  withStatuses,
   world,
 } from './helpers'
 import type { DrawnNode } from './helpers'
@@ -56,6 +64,7 @@ test('status colors default to blue, yellow and green, and a picked color repain
     { id: 'q-3', title: 'done one', description: '', status: 'finished', priority: 'medium', createdAt: 1 },
   ]
   w.db['collapsed:/work/alpha'] = []
+  openDoneDay(w, 1)
   const ui = await start($, w)
   const chip = async (id: string) => ((await ui.find({ key: `row-${id}` }))?.props.props as { status: { ink: string; fill: string; edge: string } }).status
   const groupFill = async (status: string) => ((await ui.find({ key: `group-${status}` }))?.props.props as { fill: string }).fill
@@ -192,4 +201,71 @@ test('Show task IDs sits in the More section, after Projects', async ($, on) => 
   expect(drawn.indexOf('section-more')).toBeGreaterThan(drawn.indexOf('section-projects'))
   await toggleSection(ui, 'more')
   expect(await ui.find({ key: 'show-ids' })).toBeUndefined()
+})
+
+const groupedNow = (w: ReturnType<typeof world>) => (w.db.settings as { groupByDate?: string[] } | undefined)?.groupByDate
+const switchLabel = async (ui: Awaited<ReturnType<typeof start>>, status: string) => ((await ui.find({ key: `date-group-${status}` }))?.props.props as { label: string } | undefined)?.label
+
+test('Done is grouped by meeting date by default, and turning it off saves an empty list that stays empty after another settings change and a reload', async ($, on) => {
+  const w = world(on)
+  await w.clock.set(noon(2026, 3, 20))
+  seedInOrder(w, [{ id: 'd-1', title: 'shipped', description: '', status: 'finished', priority: 'low', createdAt: noon(2026, 3, 4) }])
+  openDays(w, ['finished@2026-03-04'])
+  const ui = await start($, w)
+  expect(await listOrder(ui)).toEqual(['day-finished-2026-03-04', 'row-d-1'])
+  await openSettings(ui)
+  expect(await ui.find({ type: 'Text', text: 'Group by meeting date' })).toBeDefined()
+  expect(await Promise.all(['todo', 'ongoing', 'review', 'finished'].map(status => switchLabel(ui, status)))).toEqual(['Off', 'Off', 'Off', 'On'])
+  expect(groupedNow(w)).toBeUndefined()
+
+  await pressChip(ui, 'date-group-finished')
+  expect(groupedNow(w)).toEqual([])
+  expect(await switchLabel(ui, 'finished')).toBe('Off')
+  await ui.post({ setting: 'title', step: 'large' }, { in: 'size-title' })
+  expect(groupedNow(w)).toEqual([])
+  await tap(ui, 'settings-icon', 1, 0, 3)
+  await ui.unmount()
+
+  const again = await start($, w)
+  expect(groupedNow(w)).toEqual([])
+  expect(await listOrder(again)).toEqual(['row-d-1'])
+  await openSettings(again)
+  expect(await switchLabel(again, 'finished')).toBe('Off')
+  await again.unmount()
+})
+
+test('All and None group every status or none, and a single status can be grouped on its own', async ($, on) => {
+  const w = world(on)
+  const ui = await start($, w)
+  await openSettings(ui)
+  await pressChip(ui, 'date-group-review')
+  expect(groupedNow(w)).toEqual(['review', 'finished'])
+  await pressChip(ui, 'date-group-all')
+  expect(groupedNow(w)).toEqual(['todo', 'ongoing', 'review', 'finished'])
+  expect(await Promise.all(['todo', 'ongoing', 'review', 'finished'].map(status => switchLabel(ui, status)))).toEqual(['On', 'On', 'On', 'On'])
+  await pressChip(ui, 'date-group-none')
+  expect(groupedNow(w)).toEqual([])
+  await pressChip(ui, 'date-group-ongoing')
+  expect(groupedNow(w)).toEqual(['ongoing'])
+  expect(await Promise.all(['todo', 'ongoing', 'review', 'finished'].map(status => switchLabel(ui, status)))).toEqual(['Off', 'On', 'Off', 'Off'])
+  await ui.unmount()
+})
+
+test('removing a status drops it from the grouped list, and a new status starts ungrouped', async ($, on) => {
+  const w = world(on)
+  withStatuses(w, [...DEFAULT_LIST.slice(0, 3), { id: 'qa', name: 'QA', color: 'teal' }, DEFAULT_LIST[3] ?? { id: 'finished', name: 'Done', color: 'green' }])
+  const ui = await start($, w)
+  await openSettings(ui)
+  await pressChip(ui, 'date-group-all')
+  expect(groupedNow(w)).toEqual(['todo', 'ongoing', 'review', 'qa', 'finished'])
+  await pressChip(ui, 'status-remove-qa')
+  await pressChip(ui, 'status-remove-confirm-qa')
+  expect(groupedNow(w)).toEqual(['todo', 'ongoing', 'review', 'finished'])
+  expect(await ui.find({ key: 'date-group-qa' })).toBeUndefined()
+
+  await ui.input({ key: await fieldKey(ui, /^status-name-new-\d+$/), text: 'Blocked' })
+  expect(storedStatuses(w).map(one => one[0])).toContain('blocked')
+  expect(groupedNow(w)).toEqual(['todo', 'ongoing', 'review', 'finished'])
+  expect(await switchLabel(ui, 'blocked')).toBe('Off')
+  await ui.unmount()
 })

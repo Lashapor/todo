@@ -2,30 +2,39 @@ import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
 import {
+  ALPHA_FILE,
   AT,
+  calendarOf,
   CHIP_X,
   CHOICES_WIDTH,
   choose,
   chosen,
   click,
   COLUMNS,
+  dateChipOf,
   drawnText,
   groupOf,
   menuOf,
   newTask,
+  noon,
   openCreate,
+  openDoneDay,
   openSettings,
   PANE,
   pick,
+  pickDay,
   pressChip,
   PRIORITY_INDEX,
   rowOf,
   rowProps,
   rows,
+  seedInOrder,
   start,
   STATUS_INDEX,
+  stepMonth,
   svgsIn,
   tap,
+  toggleCalendar,
   toggleGroup,
   world,
 } from './helpers'
@@ -33,6 +42,7 @@ import type { DrawnNode } from './helpers'
 
 test('the left checkbox finishes a task and unchecking restores its earlier status', async ($, on) => {
   const w = world(on)
+  openDoneDay(w)
   const ui = await start($, w)
   await newTask(ui, 'ship it')
   const id = (await rowOf(ui, /ship it/))?.props.id ?? ''
@@ -462,26 +472,40 @@ for (const columns of [58, 40]) {
   })
 }
 
-for (const [columns, isIconOnly, hasDate] of [[58, false, true], [50, false, false], [40, true, false]] as const) {
-  test(`the action bar stays on one line with Delete at ${columns} columns: the date goes first, then the labels`, async ($, on) => {
+for (const [columns, isIconOnly, hasDate] of [[58, false, true], [52, false, false], [40, true, false]] as const) {
+  test(`the action bar stays on one line with Delete at ${columns} columns: the date turns into a calendar icon first, then the labels`, async ($, on) => {
     const w = cardWorld(on)
     const ui = await mountAt($, w, columns)
     await click(ui, 'k-1', AT.title)
     const bar = (await ui.find({ key: 'card-bar-k-1' })) as unknown as DrawnNode
     expect(bar.props?.flexWrap).toBeUndefined()
     expect(bar.props?.flexDirection).toBe('row')
-    const clients = (bar.children ?? []).filter((child): child is DrawnNode => typeof child !== 'string' && child.type === 'Client')
-    expect(clients.map(child => child.props?.key)).toEqual(['type-chip-k-1', 'send-new-k-1', 'send-here-k-1', 'edit-k-1', 'delete-k-1'])
-    const date = hasDate ? 'Jan 1, 1970'.length * 0.78 + 0.6 : 0
-    const widths = clients.reduce((sum, child) => sum + Number(child.props?.width), 0) + clients.length * 0.6 + date
+    const clients = (bar.children ?? []).flatMap(child => (typeof child === 'string' ? [] : child.type === 'Client' ? [child] : (child.children ?? []).filter((inner): inner is DrawnNode => typeof inner !== 'string' && inner.type === 'Client')))
+    expect(clients.map(child => child.props?.key)).toEqual(['type-chip-k-1', 'send-new-k-1', 'send-here-k-1', 'date-k-1', 'edit-k-1', 'delete-k-1'])
+    const widths = clients.reduce((sum, child) => sum + Number(child.props?.width), 0) + clients.length * 0.6
     expect(widths).toBeLessThanOrEqual(columns - 1.2 - 0.24 - 1.6)
-    expect(JSON.stringify(bar).includes('"isIconOnly":true')).toBe(isIconOnly)
-    expect(JSON.stringify(bar).includes('Jan 1, 1970')).toBe(hasDate)
+    expect(JSON.stringify(bar).includes('"isIconOnly":true')).toBe(!hasDate)
+    const date = (await ui.find({ key: 'date-k-1' }))?.props.props as { label: string; isIconOnly: boolean }
+    expect(date.label).toBe('Jan 1, 1970')
+    expect(date.isIconOnly).toBe(!hasDate)
+    expect((await ui.find({ key: 'edit-k-1' }))?.props.props).toMatchObject({ isIconOnly })
     const dateBox = (bar.children ?? []).find((child): child is DrawnNode => typeof child !== 'string' && child.props?.key === 'card-date-k-1')
-    if (hasDate) expect([dateBox?.props?.flexShrink, dateBox?.props?.minWidth, dateBox?.props?.overflow]).toEqual([1, 0, 'hidden'])
+    expect([dateBox?.props?.flexShrink, dateBox?.props?.minWidth, dateBox?.props?.overflow]).toEqual([1, 0, 'hidden'])
     await ui.unmount()
   })
 }
+
+test('a twelve character meeting date still shows as text at 58 columns, with Delete kept on the one line', async ($, on) => {
+  const w = world(on)
+  seedInOrder(w, [{ id: 'k-1', title: 'Weekly sync with design', description: 'agenda', status: 'ongoing', priority: 'high', createdAt: noon(2026, 11, 20), meetingDate: '2026-11-24' }])
+  const ui = await mountAt($, w, 58)
+  await click(ui, 'k-1', AT.title)
+  expect(await dateChipOf(ui, 'k-1')).toMatchObject({ label: 'Nov 24, 2026', isIconOnly: false })
+  const bar = (await ui.find({ key: 'card-bar-k-1' })) as unknown as DrawnNode
+  expect(bar.props?.flexWrap).toBeUndefined()
+  expect(keysIn(bar)).toContain('delete-k-1')
+  await ui.unmount()
+})
 
 test('a wide pane keeps the date in the action bar', async ($, on) => {
   const w = cardWorld(on)
@@ -503,5 +527,90 @@ test('the header row menus hang outside the clipped card, last in the tree, so n
   expect(children[1]?.props?.position).toBe('absolute')
   expect(keysIn(children[0] as DrawnNode)).not.toContain('menu-status-k-1')
   expect(await ui.find({ key: 'menu-status-k-1' })).toBeDefined()
+  await ui.unmount()
+})
+
+const meetingWorld = async (on: Parameters<typeof world>[0]) => {
+  const w = world(on)
+  await w.clock.set(noon(2026, 3, 20))
+  seedInOrder(w, [
+    { id: 'm-1', title: 'weekly sync', description: 'agenda', status: 'ongoing', priority: 'high', createdAt: noon(2026, 3, 4) },
+    { id: 'm-2', title: 'retro', description: 'notes', status: 'ongoing', priority: 'low', createdAt: noon(2026, 2, 10) },
+  ])
+  return w
+}
+
+test('the date opens an inline calendar under the bar on the month of the meeting date, the arrows only change the month, and a day press saves and closes', async ($, on) => {
+  const w = await meetingWorld(on)
+  const ui = await mountAt($, w, 58)
+  await click(ui, 'm-1', AT.title)
+  expect(await calendarOf(ui, 'm-1')).toBeUndefined()
+  await toggleCalendar(ui, 'm-1')
+  expect((await dateChipOf(ui, 'm-1'))?.isOpen).toBe(true)
+  const shown = await calendarOf(ui, 'm-1')
+  expect(shown?.title).toBe('March 2026')
+  expect(shown?.cells).toHaveLength(42)
+  expect(shown?.cells.filter(cell => cell.isSelected).map(cell => cell.day)).toEqual(['2026-03-04'])
+  expect(shown?.cells.filter(cell => cell.isToday).map(cell => cell.day)).toEqual(['2026-03-20'])
+  expect(shown?.cells[0]).toMatchObject({ day: '2026-02-23', isOutside: true })
+  const card = keysIn((await ui.find({ key: 'card-m-1' })) as unknown as DrawnNode)
+  const order = ['card-bar-m-1', 'card-calendar-line-m-1', 'card-calendar-m-1', 'calendar-m-1', 'card-line-m-1', 'card-body-m-1']
+  expect(order.map(key => card.indexOf(key)).every((at, index, all) => at >= 0 && (index === 0 || at > (all[index - 1] ?? 0)))).toBe(true)
+
+  const fileBefore = w.files[ALPHA_FILE]?.text
+  await stepMonth(ui, 'm-1', 'next')
+  expect((await calendarOf(ui, 'm-1'))?.title).toBe('April 2026')
+  await stepMonth(ui, 'm-1', 'previous')
+  await stepMonth(ui, 'm-1', 'previous')
+  expect((await calendarOf(ui, 'm-1'))?.title).toBe('February 2026')
+  expect(w.files[ALPHA_FILE]?.text).toBe(fileBefore)
+
+  await pickDay(ui, 'm-1', '2026-02-26')
+  expect(await calendarOf(ui, 'm-1')).toBeUndefined()
+  expect((await dateChipOf(ui, 'm-1'))?.label).toBe('Feb 26, 2026')
+  expect(w.fileTasks().find(task => task.id === 'm-1')).toMatchObject({ meetingDate: '2026-02-26' })
+  await toggleCalendar(ui, 'm-1')
+  expect((await calendarOf(ui, 'm-1'))?.title).toBe('February 2026')
+  await toggleCalendar(ui, 'm-1')
+  expect(await calendarOf(ui, 'm-1')).toBeUndefined()
+  await ui.unmount()
+})
+
+test('at a narrow pane the date is a calendar icon that still opens the calendar, which fits inside the card', async ($, on) => {
+  const w = await meetingWorld(on)
+  const ui = await mountAt($, w, 40)
+  await click(ui, 'm-1', AT.title)
+  expect(await dateChipOf(ui, 'm-1')).toMatchObject({ isIconOnly: true, label: 'Mar 4, 2026' })
+  await toggleCalendar(ui, 'm-1')
+  expect((await calendarOf(ui, 'm-1'))?.title).toBe('March 2026')
+  expect(Number((await ui.find({ key: 'calendar-m-1' }))?.props.width)).toBeLessThanOrEqual(40 - 1.2 - 0.24 - 1.6)
+  await ui.unmount()
+})
+
+test('a press elsewhere, opening another task, closing the task and switching to Settings close the calendar', async ($, on) => {
+  const w = await meetingWorld(on)
+  const ui = await mountAt($, w, 58)
+  await click(ui, 'm-1', AT.title)
+  await toggleCalendar(ui, 'm-1')
+  await tap(ui, 'edit-m-1', 1, 0, 6)
+  expect(await calendarOf(ui, 'm-1')).toBeUndefined()
+  expect(await ui.find({ key: 'opened-m-1' })).toBeDefined()
+
+  await toggleCalendar(ui, 'm-1')
+  await click(ui, 'm-2', AT.title)
+  expect(await calendarOf(ui, 'm-1')).toBeUndefined()
+  await click(ui, 'm-1', AT.title)
+  expect(await calendarOf(ui, 'm-1')).toBeUndefined()
+
+  await toggleCalendar(ui, 'm-1')
+  await click(ui, 'm-1', AT.title)
+  await click(ui, 'm-1', AT.title)
+  expect(await calendarOf(ui, 'm-1')).toBeUndefined()
+
+  await toggleCalendar(ui, 'm-1')
+  await tap(ui, 'settings-icon', 1, 0, 3)
+  await tap(ui, 'settings-icon', 1, 0, 3)
+  expect(await calendarOf(ui, 'm-1')).toBeUndefined()
+  expect(w.fileTasks().every(task => (task as Record<string, unknown>).meetingDate === undefined)).toBe(true)
   await ui.unmount()
 })

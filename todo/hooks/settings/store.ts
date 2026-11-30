@@ -1,8 +1,9 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { SettingField, Settings, TextStep } from '../../types'
+import type { SettingField, Settings, Status, TextStep } from '../../types'
 
 import {
+  closeCalendar,
   closeMenu,
   CREATE_ERROR_KEY,
   readSettings,
@@ -19,14 +20,19 @@ import {
 import { settleInstructions } from '../projects/instruction'
 import { serially } from '../storage/serially'
 import { sameJson, toggleId } from '../util'
-import { settingsFrom } from './model'
+import { datedStatusesOf, settingsFrom } from './model'
 
 export async function statusesNow($: EngineInterface) {
   return (await storedSettings($)).statuses
 }
 
+export async function datedStatusesNow($: EngineInterface) {
+  return datedStatusesOf(await storedSettings($))
+}
+
 export async function toggleSettings($: EngineInterface) {
   await closeMenu($)
+  await closeCalendar($)
   await settleInstructions($)
   const next = (await readViewMode($)) === 'settings' ? 'list' : 'settings'
   if (next === 'settings') await updatePathDrafts($, () => ({}))
@@ -59,6 +65,17 @@ export function setTextSize($: EngineInterface, field: SettingField, step: TextS
 
 export function toggleShowIds($: EngineInterface) {
   return writeSettings($, known => ({ ...known, showIds: !known.showIds }))
+}
+
+export function toggleDateGroup($: EngineInterface, status: Status) {
+  return writeSettings($, known => {
+    const grouped = datedStatusesOf(known)
+    return { ...known, groupByDate: grouped.includes(status) ? grouped.filter(one => one !== status) : known.statuses.map(one => one.id).filter(id => id === status || grouped.includes(id)) }
+  })
+}
+
+export function setAllDateGroups($: EngineInterface, isOn: boolean) {
+  return writeSettings($, known => ({ ...known, groupByDate: isOn ? known.statuses.map(one => one.id) : [] }))
 }
 
 export async function toggleSection($: EngineInterface, id: string) {

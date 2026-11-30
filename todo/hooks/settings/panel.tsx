@@ -11,7 +11,7 @@ import type { StatusRows } from './status-rows'
 export function settingsPanelOf($: EngineInterface, v: View, panelControls: PanelControls, statusRows: StatusRows, projectCards: ProjectCards) {
   const { Box, Button, hasClients, isTerminal, newProject, sectionsOpen, statuses, Text } = v
   const { idSwitch, sectionHeader, sizeRow } = panelControls
-  const { addStatusField, statusRow } = statusRows
+  const { addStatusField, dateGroupBlock, statusRow } = statusRows
   const { projectFormView, projectRow, settingsProjects } = projectCards
 
   const settingsPanel = (
@@ -25,7 +25,7 @@ export function settingsPanelOf($: EngineInterface, v: View, panelControls: Pane
       </Box>
       <Box flexDirection="column" gap="xs">
         {sectionHeader('statuses', 'Statuses')}
-        {sectionsOpen.includes('statuses') && [...statuses.map(statusRow), addStatusField()]}
+        {sectionsOpen.includes('statuses') && [...statuses.map(statusRow), addStatusField(), dateGroupBlock()]}
       </Box>
       <Box flexDirection="column" gap="xs">
         {sectionHeader('projects', 'Projects', newProject === null ? 'Add project' : null)}

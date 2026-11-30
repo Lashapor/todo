@@ -2,8 +2,8 @@ import type { EngineInterface } from 'claude-code'
 
 import type { DragMessage, Status, StatusDef, Task } from '../../types'
 
-import { statusesNow } from '../settings/store'
-import { readCollapsed, readExpandedIds, readOpenIds, readTasks, updateExpandedIds } from '../state'
+import { datedStatusesNow, statusesNow } from '../settings/store'
+import { readCollapsed, readDayFolds, readExpandedIds, readOpenIds, readTasks, updateExpandedIds } from '../state'
 import { shownStatusOf } from '../statuses/list'
 import { mutateTasks, statusPatch } from '../tasks/mutate'
 import { isTopLevel, parentOf } from '../tasks/subtasks'
@@ -77,7 +77,7 @@ export async function onDrag($: EngineInterface, message: DragMessage) {
   if ((await readOpenIds($)).length > 0) return log('ignored: a task is open')
   const list = await readTasks($)
   const statuses = await statusesNow($)
-  const layout = dropLayout(list, statuses, await readCollapsed($), message.drag, await readExpandedIds($))
+  const layout = dropLayout(list, statuses, await readCollapsed($), message.drag, await readExpandedIds($), await datedStatusesNow($), await readDayFolds($))
   const choice = chooseDrop(layout, list, statuses, message.drag, probeOf(layout, message.offset, message.grip))
   if (choice === undefined) return log('ignored: released away from every drop position')
   if (choice.mark === null && choice.kind === 'nest') return log('ignored: already a subtask of that task')

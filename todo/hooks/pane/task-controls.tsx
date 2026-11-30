@@ -5,14 +5,27 @@ import type { ChatWhere, Task } from '../../types'
 import { updatePendingTaskDelete } from '../state'
 import { askTaskDelete, confirmTaskDelete, startEditing, toggleType } from '../tasks/actions'
 import { openCreate } from '../tasks/create'
-import { TYPE_LABEL } from '../tasks/model'
+import { toggleCalendar } from '../tasks/calendar'
+import { formatDate, meetingDayOf, TYPE_LABEL } from '../tasks/model'
 import { withSubtasks } from '../tasks/subtasks'
-import { CHAT_LABEL, CREATE_HEIGHT, DANGER_EDGE, DELETE_WIDTH, SOLID_PAD, SUBTASK_LABEL } from '../theme'
+import { CHAT_LABEL, CHIP_ICON_WIDTH, CREATE_HEIGHT, DANGER_EDGE, DATE_CHAR_WIDTH, DATE_PAD, DELETE_WIDTH, SOLID_PAD, SUBTASK_LABEL } from '../theme'
 import { round2 } from '../util'
 import type { View } from '../view'
 
 export function taskControlsOf($: EngineInterface, v: View) {
-  const { actionChipWidth, actionHeight, actionSize, Box, Button, isTerminal, list, part, pendingDeleteTasks, sendHere, sendNew, Text } = v
+  const { actionChipWidth, actionHeight, actionSize, Box, Button, calendar, isTerminal, list, part, pendingDeleteTasks, sendHere, sendNew, Text } = v
+
+  const dateLabel = (task: Task) => formatDate(meetingDayOf(task))
+
+  const dateWidth = (task: Task, isIconOnly: boolean) => round2(DATE_PAD + (isIconOnly ? CHIP_ICON_WIDTH : dateLabel(task).length * DATE_CHAR_WIDTH[actionSize]))
+
+  const dateControl = (task: Task, isIconOnly = false) =>
+    part(
+      `date-${task.id}`,
+      { kind: 'date', id: task.id, label: dateLabel(task), isOpen: calendar?.taskId === task.id, size: actionSize, height: actionHeight, isCompact: isTerminal, isIconOnly },
+      isTerminal ? 1 : actionHeight,
+      isTerminal ? dateLabel(task).length + 1 : dateWidth(task, isIconOnly),
+    ) ?? <Button key={`date-${task.id}`} plain dimColor label={dateLabel(task)} onPress={() => toggleCalendar($, task.id)} />
 
   const editControl = (task: Task, isIconOnly = false) =>
     part(
@@ -93,7 +106,7 @@ export function taskControlsOf($: EngineInterface, v: View) {
       isTerminal ? 8 : actionChipWidth(isIconOnly ? '' : TYPE_LABEL[task.type], 1),
     ) ?? <Button key={`type-${task.id}`} plain dimColor label={TYPE_LABEL[task.type]} onPress={() => toggleType($, task.id)} />
 
-  return { editControl, deleteControl, chatChip, taskDeleteConfirm, chatControl, subtaskControl, typeControl }
+  return { editControl, deleteControl, chatChip, taskDeleteConfirm, chatControl, subtaskControl, typeControl, dateControl, dateLabel, dateWidth }
 }
 
 export type TaskControls = ReturnType<typeof taskControlsOf>

@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Project } from '../../types'
 
 import { folderName } from '../projects/keys'
-import { copyCollapsedKey, copyOrderKey, copyTasksKey } from './copy'
+import { copyCollapsedKey, copyDayFoldsKey, copyOrderKey, copyTasksKey } from './copy'
 import { fileExists, seenMtime } from './files'
 import { homeFolder } from './paths'
 
@@ -28,5 +28,6 @@ export async function trashTasksFile($: EngineInterface, entry: Project, others:
   await $.store.delete(copyTasksKey(entry))
   await $.store.delete(copyCollapsedKey(entry))
   await $.store.delete(copyOrderKey(entry))
+  await $.store.delete(copyDayFoldsKey(entry))
   return 'trashed'
 }

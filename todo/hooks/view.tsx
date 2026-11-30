@@ -4,12 +4,15 @@ import type { ListPart, SubtaskCount, Task } from '../types'
 
 import { addToThisChat, openNewChat } from './chat/send'
 import { defaultKeyOf, folderName, keyOf } from './projects/keys'
-import { settingsFrom } from './settings/model'
+import { datedStatusesOf, settingsFrom } from './settings/model'
 import {
+  closeCalendar,
   closeMenu,
   readActiveId,
+  readCalendar,
   readCollapsed,
   readCreateDraft,
+  readDayFolds,
   readDraftProject,
   readDragTracing,
   readEditingIds,
@@ -43,6 +46,7 @@ import {
   updateSelectedIds,
 } from './state'
 import { isDone, shownStatusOf } from './statuses/list'
+import { localDayOf } from './tasks/dates'
 import { flushTasks, settleTask } from './tasks/fields'
 import { readableId } from './tasks/ids'
 import { matchesSearch } from './tasks/search'
@@ -88,6 +92,7 @@ export async function readView($: EngineInterface, e: RenderInput<'Pane'>, eleme
   const selected = await readSelectedIds($)
   const currentMenu = await readMenu($)
   const folded = await readCollapsed($)
+  const dayFolds = await readDayFolds($)
   const registry = await readProjects($)
   const activeProjectId = await readActiveId($)
   const draft = await readDraftProject($)
@@ -96,6 +101,9 @@ export async function readView($: EngineInterface, e: RenderInput<'Pane'>, eleme
   const pane = await readViewMode($)
   const sizes = settingsFrom(await readSettings($))
   const statuses = sizes.statuses
+  const datedStatuses = datedStatusesOf(sizes)
+  const calendar = await readCalendar($)
+  const today = localDayOf(await $.clock.now())
   const shownOf = (task: Task) => shownStatusOf(statuses, task.status).id
   const statusRemoving = await readPendingStatusRemove($)
   const longestStatus = Math.max(0, ...statuses.map(one => one.name.length))
@@ -152,6 +160,7 @@ export async function readView($: EngineInterface, e: RenderInput<'Pane'>, eleme
   const inPaintOrder = <T,>(items: readonly T[]) => (isFloating ? [...items].reverse() : [...items])
 
   const close = async (id: string) => {
+    await closeCalendar($)
     await updateOpenIds($, ids => ids.filter(one => one !== id))
     await updateEditingIds($, ids => ids.filter(one => one !== id))
     await settleTask($, id)
@@ -201,7 +210,7 @@ export async function readView($: EngineInterface, e: RenderInput<'Pane'>, eleme
     )
   }
 
-  return { e, part, hasClients, Box, Text, Button, Input, Link, round, pathRound, list, open, editing, selected, currentMenu, folded, registry, draft, active, pane, sizes, statuses, shownOf, statusRemoving, groupLabelWidth, statusMenuWidth, statusChoiceRows, statusPerRow, statusChoicesWidth, drafts, form, pending, shortcuts, fieldDrafts, instructionDrafts, infoOpen, pendingDeleteTasks, newProject, sectionsOpen, projectsOpen, query, queryRound, isSearching, isTerminal, isFloating, canReadNotes, canDrag, isTracing, projectKey, idOf, idWidth, actionSize, actionHeight, actionChipWidth, descriptionCap, descriptionRows, projectName, total, isSelecting, selectedTasks, visibleIds, isAllSelected, columnFlow, inPaintOrder, close, stopEditing, sendHere, sendNew, expanded, visibleSubtasks, isExpanded, subtaskCount, entryHint, fieldRows, errorLine }
+  return { e, part, hasClients, Box, Text, Button, Input, Link, round, pathRound, list, open, editing, selected, currentMenu, folded, dayFolds, registry, draft, active, pane, sizes, statuses, datedStatuses, calendar, today, shownOf, statusRemoving, groupLabelWidth, statusMenuWidth, statusChoiceRows, statusPerRow, statusChoicesWidth, drafts, form, pending, shortcuts, fieldDrafts, instructionDrafts, infoOpen, pendingDeleteTasks, newProject, sectionsOpen, projectsOpen, query, queryRound, isSearching, isTerminal, isFloating, canReadNotes, canDrag, isTracing, projectKey, idOf, idWidth, actionSize, actionHeight, actionChipWidth, descriptionCap, descriptionRows, projectName, total, isSelecting, selectedTasks, visibleIds, isAllSelected, columnFlow, inPaintOrder, close, stopEditing, sendHere, sendNew, expanded, visibleSubtasks, isExpanded, subtaskCount, entryHint, fieldRows, errorLine }
 }
 
 export type View = Awaited<ReturnType<typeof readView>>
