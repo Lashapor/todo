@@ -6,6 +6,7 @@ import { dropLayout } from '../drag/layout'
 import { shownStatusOf } from '../statuses/list'
 import { toggleDay, toggleGroup } from '../tasks/actions'
 import { isDayFolded } from '../tasks/day-folds'
+import { activeFilter, filterChips, groupMembers, groupRows, isFiltering } from '../tasks/group-filter'
 import { dayBuckets, formatDate, typeCounts } from '../tasks/model'
 import type { DayBucket } from '../tasks/model'
 import { matchesSearch } from '../tasks/search'
@@ -19,6 +20,8 @@ import {
   FILLER_RESERVE,
   GAP_HEIGHT,
   GROUP_HEIGHT,
+  GROUP_LABEL_CHAR,
+  GROUP_LABEL_PAD,
   groupTintOf,
   HAIRLINE_HEIGHT,
   MENU_DROP,
@@ -32,11 +35,17 @@ import type { Menus } from './menus'
 import type { TaskRow } from './task-row'
 
 export function groupsOf($: EngineInterface, v: View, menus: Menus, rows: TaskRow) {
-  const { Box, Button, canDrag, columnFlow, currentMenu, datedStatuses, dayFolds, e, expanded, folded, form, groupLabelWidth, idOf, inPaintOrder, isExpanded, isFloating, isSearching, isTerminal, list, open, pane, part, query, shownOf, statuses, Text, total, visibleSubtasks } = v
+  const { Box, Button, canDrag, columnFlow, currentMenu, datedStatuses, dayFolds, e, expanded, filters, folded, form, sizes, groupLabelWidth, idOf, inPaintOrder, isExpanded, isFloating, isSearching, isTerminal, list, open, pane, part, query, shownOf, statuses, Text, total, visibleSubtasks } = v
   const { optionsFor } = menus
   const { hairline, row } = rows
 
-  const isDayShutOf = (status: Status, day: string) => !isSearching && isDayFolded(dayFolds, status, day)
+  const showsPriorities = sizes.showPriorities === true
+
+  const isFilteringOf = (status: Status) => isFiltering(activeFilter(filters[status], groupMembers(list, statuses, status), showsPriorities))
+
+  const isDayShutOf = (status: Status, day: string) => !isSearching && !isFilteringOf(status) && isDayFolded(dayFolds, status, day)
+
+  const rowsOf = (status: Status, members: readonly Task[]) => groupRows(groupMembers(list, statuses, status), filters[status], showsPriorities, members)
 
   const membersOf = (status: Status) =>
     list.filter(task => shownOf(task) === status && isTopLevel(list, task) && (matchesSearch(task, query, idOf(task)) || visibleSubtasks(task).length > 0))
@@ -49,6 +58,8 @@ export function groupsOf($: EngineInterface, v: View, menus: Menus, rows: TaskRo
     const isFolded = folded.includes(status) && !isSearching
     const shown = shownStatusOf(statuses, status)
     const tint = groupTintOf(shown.color)
+    const filter = activeFilter(filters[status], groupMembers(list, statuses, status), showsPriorities)
+    const shownRows = rowsOf(status, members)
     const header = part(
       `group-${status}`,
       {
@@ -58,6 +69,9 @@ export function groupsOf($: EngineInterface, v: View, menus: Menus, rows: TaskRo
         labelWidth: groupLabelWidth,
         count: members.length,
         types: typeCounts(members),
+        chips: filterChips(members, filter, showsPriorities),
+        ownLabelWidth: round2(shown.name.length * GROUP_LABEL_CHAR + GROUP_LABEL_PAD),
+        hasFilter: isFiltering(filter),
         fill: isFolded ? tint.folded : tint.open,
         hoverFill: tint.hover,
         isFolded,
@@ -92,11 +106,11 @@ export function groupsOf($: EngineInterface, v: View, menus: Menus, rows: TaskRo
         />
       )
     const byDay = () =>
-      dayBuckets(members).flatMap(bucket => {
+      dayBuckets(shownRows).flatMap(bucket => {
         const isDayShut = isDayShutOf(status, bucket.day)
         return [dayHeader(bucket, isDayShut), ...(isDayShut ? [] : bucket.tasks.flatMap(withKids))]
       })
-    const body = isFolded ? [] : datedStatuses.includes(status) ? byDay() : members.flatMap(withKids)
+    const body = isFolded ? [] : datedStatuses.includes(status) ? byDay() : shownRows.flatMap(withKids)
 
     return (
       <Box key={`group-box-${status}`} flexDirection={columnFlow}>
@@ -112,7 +126,8 @@ export function groupsOf($: EngineInterface, v: View, menus: Menus, rows: TaskRo
       if (!isDrawn(members)) continue
       heights.push({ id: `group-${status}`, height: GROUP_HEIGHT + GAP_HEIGHT })
       if (folded.includes(status)) continue
-      const buckets = datedStatuses.includes(status) ? dayBuckets(members) : [{ day: '', tasks: members }]
+      const shownRows = rowsOf(status, members)
+      const buckets = datedStatuses.includes(status) ? dayBuckets(shownRows) : [{ day: '', tasks: shownRows }]
       for (const bucket of buckets) {
         if (bucket.day !== '') heights.push({ id: `day-${status}-${bucket.day}`, height: DAY_HEIGHT })
         if (bucket.day !== '' && isDayShutOf(status, bucket.day)) continue
@@ -149,7 +164,7 @@ export function groupsOf($: EngineInterface, v: View, menus: Menus, rows: TaskRo
 
   const filler = part('filler', { kind: 'filler' }, Math.max(FILLER_MIN, e.props.scroll.bodyRows - visualHeights().reduce((sum, one) => sum + one.height, 0) - FILLER_RESERVE))
 
-  const listHeight = dropLayout(list, statuses, folded, '', expanded, datedStatuses, dayFolds).height
+  const listHeight = dropLayout(list, statuses, folded, '', expanded, datedStatuses, dayFolds, filters, showsPriorities).height
   const underlay =
     canDrag && total > 0 ? (
       <Box key="underlay-box" position="absolute" top={0} left={0} right={0}>

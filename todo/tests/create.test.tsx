@@ -7,9 +7,13 @@ import {
   chosen,
   click,
   groupOf,
+  groupTitles,
   newTask,
   openCreate,
   openDoneDay,
+  pick,
+  pressGroupChip,
+  seedInOrder,
   PANE,
   rowOf,
   rows,
@@ -113,7 +117,7 @@ test('the create form picks any type with its icon, the type chip cycles feature
   await tap(ui, 'type-chip-e-1', 1, 0, 8)
   await tap(ui, 'type-chip-e-1', 1, 0, 8)
   await tap(ui, 'send-here-e-1', 1, 0, 8)
-  expect(w.filled[0]).toBe('Task: alpha-1 big thing\nType: Epic | Priority: High | Status: ToDo\n\nBEFORE ANYTHING ELSE, set alpha-1 to "In Progress" with todo_update, then do the work. When the work is finished and waiting for my check, set it to "Review". Never set it to "Done" unless I say it is done.')
+  expect(w.filled[0]).toBe('Task: alpha-1 big thing\nType: Epic | Priority: High | Status: ToDo\n\nBEFORE ANYTHING ELSE, set alpha-1 to "In Progress" with todo_update, then do the work. When the work is finished and waiting for my check, set it to "Review". Never set it to "Done" unless I say it is done. Also name this chat "alpha-1 - big thing".')
   expect(w.fileTasks()[0]?.type).toBe('epic')
   await ui.unmount()
 })
@@ -230,5 +234,26 @@ test('at 40 columns the Create form puts the statuses on two rows so no name is 
   await ui.pointer({ type: 'down', x: 2, y: 2, fine: { x: 2.5, y: 2.2 }, button: 'left', in: 'choose-status' })
   expect(await chosen(ui, 'status')).toBe('review')
   expect(((await ui.find({ key: 'choose-priority' }))?.props.props as { perRow: number }).perRow).toBe(3)
+  await ui.unmount()
+})
+
+test('creating a task that a group filter would hide clears that filter, while a status change into the group keeps it', async ($, on) => {
+  const w = world(on)
+  seedInOrder(w, [
+    { id: 'c-1', title: 'crash', description: '', status: 'todo', priority: 'high', type: 'bug', createdAt: 3 },
+    { id: 'c-2', title: 'export', description: '', status: 'todo', priority: 'low', type: 'feature', createdAt: 2 },
+    { id: 'c-3', title: 'busy', description: '', status: 'ongoing', priority: 'low', type: 'feature', createdAt: 1 },
+  ])
+  const ui = await start($, w)
+  await pressGroupChip(ui, 'todo', 'Bug')
+  expect(await groupTitles(ui, 'ToDo')).toEqual(['crash'])
+  await click(ui, 'c-3', AT.status)
+  await pick(ui, 'c-3', 'status', 0)
+  expect(w.fileTasks().find(task => task.id === 'c-3')?.status).toBe('todo')
+  expect(await groupTitles(ui, 'ToDo')).toEqual(['crash'])
+  expect((await groupOf(ui, 'todo'))?.count).toBe(3)
+
+  await newTask(ui, 'brand new feature')
+  expect(await groupTitles(ui, 'ToDo')).toEqual(['brand new feature', 'busy', 'crash', 'export'])
   await ui.unmount()
 })

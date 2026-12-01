@@ -5,6 +5,7 @@ import {
   ALPHA_FILE,
   callTool,
   chipName,
+  drawnInput,
   expandSections,
   HOME,
   otherSession,
@@ -17,6 +18,7 @@ import {
   start,
   tap,
   taskFile,
+  typeSteps,
   world,
 } from './helpers'
 import type { DrawnNode, Entry } from './helpers'
@@ -231,7 +233,7 @@ test('the prefix comes from the name by default, an emptied or invalid prefix fa
 const INSTRUCTION_KEY = 'instruction-input-/work/alpha-0'
 const instructionValue = async (ui: Awaited<ReturnType<typeof start>>, key = INSTRUCTION_KEY) => (await ui.find({ key }))?.props.value as string | undefined
 const storedInstruction = (w: ReturnType<typeof world>) => ((w.db.projects ?? []) as (Entry & { instruction?: string })[]).find(entry => entry.id === '/work/alpha')?.instruction
-const DEFAULT_RULE = 'BEFORE ANYTHING ELSE, set {ids} to "{inProgress}" with todo_update, then do the work. When the work on a task is finished and waiting for my check, set it to "{review}". Never set a task to "{done}" unless I say that task is done.'
+const DEFAULT_RULE = 'BEFORE ANYTHING ELSE, set {ids} to "{inProgress}" with todo_update, then do the work. When the work on a task is finished and waiting for my check, set it to "{review}". Never set a task to "{done}" unless I say that task is done. Also name this chat "{chatName}".'
 
 const typeInstructionText = async (ui: Awaited<ReturnType<typeof start>>, w: ReturnType<typeof world>, text: string) => {
   await ui.input({ key: INSTRUCTION_KEY, text, kind: 'change' })
@@ -345,5 +347,41 @@ test('a surface without Clients always shows the AI instruction explanation', as
   await ui.press({ key: 'project-row-/work/alpha' })
   expect(await ui.find({ type: 'Text', text: /Added to the end of every task/ })).toBeDefined()
   expect(await ui.find({ key: INSTRUCTION_KEY })).toBeDefined()
+  await ui.unmount()
+})
+
+test('typing fast in a project card name or the new project form keeps each field drawn as it was, the prefix follows the name until it is typed in, and the form is empty after submit and after cancel', async ($, on) => {
+  const w = world(on)
+  w.db['project:/work/alpha'] = [{ id: 'v-1', title: 'saved task', description: '', status: 'todo', priority: 'medium', createdAt: 1 }]
+  const ui = await start($, w)
+  await openSettings(ui)
+  const card = await drawnInput(ui, /^name-\/work\/alpha-\d+$/)
+  expect(card.value).toBe('alpha')
+  expect(await typeSteps(ui, /^name-\/work\/alpha-\d+$/, ['We', 'Web', 'Website'])).toEqual([card, card, card])
+  await pressChip(ui, 'project-save-/work/alpha')
+  expect(projectNames(w)).toEqual(['Website'])
+  expect((await drawnInput(ui, /^name-\/work\/alpha-\d+$/)).value).toBe('Website')
+
+  await openProjectForm(ui)
+  const name = await drawnInput(ui, /^new-project-name-\d+$/)
+  expect(await typeSteps(ui, /^new-project-name-\d+$/, ['Do', 'Docs', 'Docs site'])).toEqual([name, name, name])
+  expect((await drawnInput(ui, /^new-project-key-\d+$/)).value).toBe('docs')
+  const prefix = await drawnInput(ui, /^new-project-key-\d+$/)
+  expect(await typeSteps(ui, /^new-project-key-\d+$/, ['d', 'dc'])).toEqual([prefix, prefix])
+  await ui.input({ key: name.key, text: 'Manual site', kind: 'change' })
+  expect((await drawnInput(ui, /^new-project-key-\d+$/)).value).toBe('docs')
+  await pressChip(ui, 'project-add')
+  expect(((w.db.projects ?? []) as { name: string; key?: string }[]).find(entry => entry.name === 'Manual site')?.key).toBe('dc')
+  expect(await ui.find({ key: 'project-form' })).toBeUndefined()
+
+  await openProjectForm(ui)
+  expect((await drawnInput(ui, /^new-project-name-\d+$/)).value).toBe('')
+  expect((await drawnInput(ui, /^new-project-key-\d+$/)).value).toBe('task')
+  await typeSteps(ui, /^new-project-name-\d+$/, ['Thr', 'Throw'])
+  await ui.press({ key: 'project-form-cancel' })
+  expect(await ui.find({ key: 'project-form' })).toBeUndefined()
+  await openProjectForm(ui)
+  expect((await drawnInput(ui, /^new-project-name-\d+$/)).value).toBe('')
+  expect((await drawnInput(ui, /^new-project-path-\d+$/)).value).toBe('')
   await ui.unmount()
 })

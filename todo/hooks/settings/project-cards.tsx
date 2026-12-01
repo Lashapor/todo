@@ -10,7 +10,7 @@ import { projectDraftKey, resetInstruction, setChatPlace, toggleProjectCard, typ
 import type { ProjectTextField } from '../projects/instruction'
 import { CHAT_PLACES, newChatOf } from '../projects/new-chat'
 import { defaultKeyOf, keyOf, slugOf } from '../projects/keys'
-import { clearProjectError, NEW_PROJECT_KEY, updatePathDrafts, updatePendingDelete } from '../state'
+import { clearProjectError, NEW_PROJECT_KEY, rememberShown, updatePathDrafts, updatePendingDelete } from '../state'
 import { FILE_FOLDER } from '../storage/paths'
 import {
   CHAR_WIDTH,
@@ -44,9 +44,11 @@ import { round2 } from '../util'
 import type { View } from '../view'
 import type { PanelControls } from './panel-controls'
 
+const FORM_FIELD = { name: 'form:name', key: 'form:key', path: 'form:path' } as const
+
 export function projectCardsOf($: EngineInterface, v: View, panelControls: PanelControls) {
   const { active, Box, Button, descriptionRows, draft, entryHint, errorLine, fieldRows, infoOpen, Input, instructionDrafts, isTerminal, part, pathRound, pending, projectsOpen, registry, Text } = v
-  const { cardFrame, draftText, labeledField, solid } = panelControls
+  const { cardFrame, draftText, labeledField, shownText, solid } = panelControls
 
   const deleteChoice = (entry: Project, withFile: boolean, label: string) => (
     <Button
@@ -279,10 +281,11 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
               <Input
                 key={`name-${entry.id}-${pathRound}`}
                 placeholder="Project name"
-                value={nameDraft}
+                value={shownText(`name:${entry.id}`, nameDraft)}
                 {...fieldRows}
                 {...entryHint}
                 onInput={async text => {
+                  await rememberShown($, `name:${entry.id}`, shownText(`name:${entry.id}`, nameDraft))
                   await updatePathDrafts($, current => ({ ...current, [`name:${entry.id}`]: text }))
                   await clearProjectError($, `name:${entry.id}`)
                 }}
@@ -294,10 +297,13 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
               <Input
                 key={`key-${entry.id}-${pathRound}`}
                 placeholder={defaultKeyOf(entry.name)}
-                value={keyDraft}
+                value={shownText(`key:${entry.id}`, keyDraft)}
                 {...fieldRows}
                 {...entryHint}
-                onInput={text => updatePathDrafts($, current => ({ ...current, [`key:${entry.id}`]: text }))}
+                onInput={async text => {
+                  await rememberShown($, `key:${entry.id}`, shownText(`key:${entry.id}`, keyDraft))
+                  await updatePathDrafts($, current => ({ ...current, [`key:${entry.id}`]: text }))
+                }}
                 onSubmit={async text => {
                   await updatePathDrafts($, current => ({ ...current, [`key:${entry.id}`]: text }))
                   await saveProject($, entry.id)
@@ -310,10 +316,13 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
               <Input
                 key={`path-${entry.id}-${pathRound}`}
                 placeholder="Full path of the task file"
-                value={pathDraft}
+                value={shownText(`path:${entry.id}`, pathDraft)}
                 {...fieldRows}
                 {...entryHint}
-                onInput={text => updatePathDrafts($, current => ({ ...current, [`path:${entry.id}`]: text }))}
+                onInput={async text => {
+                  await rememberShown($, `path:${entry.id}`, shownText(`path:${entry.id}`, pathDraft))
+                  await updatePathDrafts($, current => ({ ...current, [`path:${entry.id}`]: text }))
+                }}
                 onSubmit={text => changePath($, entry.id, text)}
               />,
             )}
@@ -337,11 +346,12 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
         <Input
           key={`new-project-name-${pathRound}`}
           placeholder="Project name"
-          value={form.name}
+          value={shownText(FORM_FIELD.name, form.name)}
           {...fieldRows}
           {...entryHint}
           autoFocus
           onInput={async name => {
+            await rememberShown($, FORM_FIELD.name, shownText(FORM_FIELD.name, form.name))
             await patchProjectForm($, { name })
             await clearProjectError($, NEW_PROJECT_KEY)
           }}
@@ -356,10 +366,13 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
         <Input
           key={`new-project-key-${pathRound}`}
           placeholder={defaultKeyOf(form.name)}
-          value={form.key ?? defaultKeyOf(form.name)}
+          value={shownText(FORM_FIELD.key, form.key ?? defaultKeyOf(form.name))}
           {...fieldRows}
           {...entryHint}
-          onInput={key => patchProjectForm($, { key })}
+          onInput={async key => {
+            await rememberShown($, FORM_FIELD.key, shownText(FORM_FIELD.key, form.key ?? defaultKeyOf(form.name)))
+            await patchProjectForm($, { key })
+          }}
           onSubmit={async key => {
             await patchProjectForm($, { key })
             await submitProjectForm($)
@@ -371,10 +384,11 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
         <Input
           key={`new-project-path-${pathRound}`}
           placeholder={defaultPathHint(form.name)}
-          value={form.path}
+          value={shownText(FORM_FIELD.path, form.path)}
           {...fieldRows}
           {...entryHint}
           onInput={async path => {
+            await rememberShown($, FORM_FIELD.path, shownText(FORM_FIELD.path, form.path))
             await patchProjectForm($, { path })
             await clearProjectError($, NEW_PROJECT_KEY)
           }}

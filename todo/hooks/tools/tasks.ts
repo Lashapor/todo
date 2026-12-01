@@ -2,9 +2,10 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Task } from '../../types'
 
+import { chatLinkOf, currentChat } from '../chat/link'
 import { keyOf } from '../projects/keys'
 import { statusesNow } from '../settings/store'
-import { TODO_STATUS } from '../statuses/list'
+import { ONGOING_STATUS, TODO_STATUS } from '../statuses/list'
 import { loadProjectData } from '../storage/project-data'
 import { serially } from '../storage/serially'
 import { PRIORITY_ORDER, TYPE_ORDER } from '../tasks/model'
@@ -62,6 +63,7 @@ export async function toolAdd($: EngineInterface, input: Record<string, unknown>
 }
 
 export async function toolUpdate($: EngineInterface, input: Record<string, unknown>): Promise<ToolAnswer> {
+  const link = await currentChat($).catch(() => undefined)
   const entry = await findToolProject($, input.project)
   if (typeof entry === 'string') return toolFail(entry)
   if ((typeof input.taskId !== 'string' && typeof input.taskId !== 'number') || input.taskId === '') return toolFail('taskId is required. Task ids come from todo_tasks.')
@@ -91,6 +93,7 @@ export async function toolUpdate($: EngineInterface, input: Record<string, unkno
       ...(type.value === undefined ? {} : { type: type.value }),
       ...(priority.value === undefined ? {} : { priority: priority.value }),
       ...(status.value === undefined || status.value === current.status ? {} : statusPatch(current, status.value)),
+      ...(link !== undefined && (chatLinkOf(current.chat) === undefined || (status.value === ONGOING_STATUS && current.status !== ONGOING_STATUS)) ? { chat: link } : {}),
     }
     const changed = data.tasks.map(task => (task.id === currentId ? { ...task, ...patch, id: task.id, updatedAt } : task))
     const tasks = toFrontOnNewStatus(data.tasks, changed, currentId)

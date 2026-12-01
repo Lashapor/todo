@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { ProjectForm } from '../../types'
 
-import { clearProjectError, closeMenu, NEW_PROJECT_KEY, readProjectForm, setProjectError, updateFieldRound, updateProjectForm } from '../state'
+import { clearProjectError, closeMenu, forgetShown, NEW_PROJECT_KEY, readProjectForm, setProjectError, updateFieldRound, updateProjectForm } from '../state'
 import { fileExists } from '../storage/files'
 import { expandHome, homeFolder } from '../storage/paths'
 import { inspectProjectFile } from '../storage/project-data'
@@ -53,11 +53,13 @@ async function addProjectFrom($: EngineInterface, rawName: string, rawPath: stri
 
 export async function openProjectForm($: EngineInterface) {
   await closeMenu($)
+  await forgetShown($)
   await updateProjectForm($, current => current ?? { name: '', path: '' })
 }
 
 export async function closeProjectForm($: EngineInterface) {
   await updateProjectForm($, () => null)
+  await forgetShown($)
   await clearProjectError($, NEW_PROJECT_KEY)
 }
 

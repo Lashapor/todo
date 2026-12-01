@@ -1,10 +1,16 @@
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
+import { groupFitOf, isClearShown, zonesOf } from '../hooks/parts/group'
+import type { GroupPart } from '../types'
+
 import {
   ALPHA_FILE,
   AT,
   calendarOf,
+  CHAT_A,
+  callTool,
+  chipSummary,
   CHIP_X,
   CHOICES_WIDTH,
   choose,
@@ -14,6 +20,8 @@ import {
   dateChipOf,
   drawnText,
   groupOf,
+  groupTitles,
+  headerOf,
   menuOf,
   newTask,
   noon,
@@ -24,11 +32,13 @@ import {
   pick,
   pickDay,
   pressChip,
+  pressGroupChip,
   PRIORITY_INDEX,
   rowOf,
   rowProps,
   rows,
   seedInOrder,
+  showPriorityCounts,
   start,
   STATUS_INDEX,
   stepMonth,
@@ -196,19 +206,19 @@ test('group headers keep the name column fixed and pack the shown counts right a
     { id: 'g-2', title: 'b', description: '', status: 'ongoing', priority: 'medium', createdAt: 2 },
     { id: 'g-3', title: 'c', description: '', status: 'finished', priority: 'low', createdAt: 1 },
   ]
+  showPriorityCounts(w)
   const ui = await start($, w)
   const widths = async (status: string) => {
     await ui.resize({ columns: COLUMNS, rows: 1, in: `group-${status}` })
     const header = (await ui.drawn({ in: `group-${status}` })) as unknown as DrawnNode
     return (header.children ?? []).map(child => (typeof child === 'string' ? undefined : child.props?.width))
   }
-  const todo = await widths('todo')
-  expect(todo.length).toBe(3)
+  const todo = (await widths('todo')).slice(0, 2)
   expect(todo.every(width => typeof width === 'number')).toBe(true)
-  expect(await widths('ongoing')).toEqual(todo)
-  expect(await widths('finished')).toEqual(todo)
+  expect((await widths('ongoing')).slice(0, 2)).toEqual(todo)
+  expect((await widths('finished')).slice(0, 2)).toEqual(todo)
   const todoHeader = (await ui.drawn({ in: 'group-todo' })) as unknown as DrawnNode
-  expect(svgsIn((todoHeader.children ?? [])[2] ?? '').map(svg => svg.alt)).toEqual(['Bug'])
+  expect(svgsIn((todoHeader.children ?? [])[2] ?? '').map(svg => svg.alt)).toEqual(['Bug', 'High'])
   await ui.unmount()
 })
 
@@ -231,24 +241,26 @@ test('group headers show epic, feature and bug counts in that order, no total, i
   w.db['project:/work/alpha'] = [
     { id: 'h-1', title: 'a', description: '', status: 'todo', priority: 'high', type: 'bug', createdAt: 4 },
     { id: 'h-2', title: 'b', description: '', status: 'todo', priority: 'high', type: 'epic', createdAt: 3 },
-    { id: 'h-3', title: 'c', description: '', status: 'todo', priority: 'high', createdAt: 2 },
+    { id: 'h-3', title: 'c', description: '', status: 'todo', priority: 'medium', createdAt: 2 },
     { id: 'h-4', title: 'd', description: '', status: 'ongoing', priority: 'high', type: 'epic', createdAt: 1 },
   ]
+  showPriorityCounts(w)
   const ui = await start($, w)
   const header = async (status: string) => {
     await ui.resize({ columns: COLUMNS, rows: 1, in: `group-${status}` })
     return (await ui.drawn({ in: `group-${status}` })) as unknown as DrawnNode
   }
   const todo = await header('todo')
-  expect(svgsIn(todo).map(svg => svg.alt).slice(1)).toEqual(['Epic', 'Feature', 'Bug'])
+  expect(svgsIn(todo).map(svg => svg.alt).slice(1)).toEqual(['Epic', 'Feature', 'Bug', 'High', 'Medium'])
   const ongoing = await header('ongoing')
   const columns = (node: DrawnNode) => (node.children ?? []).map(child => (typeof child === 'string' ? '' : svgsIn(child).map(svg => svg.alt).join('')))
-  expect(columns(ongoing)).toEqual(['Open', '', 'Epic'])
-  expect(columns(todo)).toEqual(['Open', '', 'Epic', 'Feature', 'Bug'])
+  expect(columns(ongoing)).toEqual(['Open', '', 'EpicHigh'])
+  expect(columns(todo)).toEqual(['Open', '', 'EpicFeatureBugHighMedium'])
   expect(JSON.stringify(todo)).not.toMatch(/"3"/)
   const widths = (node: DrawnNode) => (node.children ?? []).map(child => (typeof child === 'string' ? undefined : child.props?.width))
-  expect(widths(ongoing)).toEqual(widths(todo).slice(0, 3))
-  expect(new Set(widths(todo).slice(2)).size).toBe(1)
+  expect(widths(ongoing).slice(0, 2)).toEqual(widths(todo).slice(0, 2))
+  const chipWidths = (node: DrawnNode) => (((node.children ?? [])[2] as DrawnNode | undefined)?.children ?? []).map(child => (typeof child === 'string' ? undefined : child.props?.width))
+  expect(new Set(chipWidths(todo).filter(width => width !== 0.12)).size).toBe(1)
   await ui.unmount()
 })
 
@@ -614,3 +626,212 @@ test('a press elsewhere, opening another task, closing the task and switching to
   expect(w.fileTasks().every(task => (task as Record<string, unknown>).meetingDate === undefined)).toBe(true)
   await ui.unmount()
 })
+
+const filterSeed = (on: Parameters<typeof world>[0]) => {
+  const w = world(on)
+  seedInOrder(w, [
+    { id: 'f-1', title: 'crash on save', description: 'x', status: 'todo', priority: 'high', type: 'bug', createdAt: 9 },
+    { id: 'f-2', title: 'typo in footer', description: 'x', status: 'todo', priority: 'low', type: 'bug', createdAt: 8 },
+    { id: 'f-3', title: 'export to csv', description: 'x', status: 'todo', priority: 'high', type: 'feature', createdAt: 7 },
+    { id: 'f-4', title: 'new onboarding', description: 'x', status: 'todo', priority: 'medium', type: 'epic', createdAt: 6 },
+    { id: 'f-5', title: 'dark logo', description: 'x', status: 'todo', priority: 'low', type: 'feature', createdAt: 5 },
+    { id: 'f-6', title: 'busy thing', description: 'x', status: 'ongoing', priority: 'medium', type: 'feature', createdAt: 4 },
+  ])
+  showPriorityCounts(w)
+  return w
+}
+const todoTitles = (ui: Awaited<ReturnType<typeof start>>) => groupTitles(ui, 'ToDo')
+
+test('a status header counts types then priorities high, medium, low, and draws only the values its tasks have', async ($, on) => {
+  const w = filterSeed(on)
+  const ui = await start($, w)
+  expect(await chipSummary(ui, 'todo')).toEqual(['Epic1', 'Feature2', 'Bug2', 'High2', 'Medium1', 'Low2'])
+  expect(await chipSummary(ui, 'ongoing')).toEqual(['Feature1', 'Medium1'])
+  await ui.resize({ columns: COLUMNS, rows: 1, in: 'group-ongoing' })
+  expect(svgsIn((await ui.drawn({ in: 'group-ongoing' })) as unknown as DrawnNode).map(svg => svg.alt)).toEqual(['Open', 'Feature', 'Medium'])
+  await ui.unmount()
+})
+
+test('header chips filter the group: same kinds add up, kinds narrow each other, numbers stay totals, the x clears, and chips never fold the group', async ($, on) => {
+  const w = filterSeed(on)
+  const ui = await start($, w)
+  expect((await headerOf(ui, 'todo'))?.hasFilter).toBe(false)
+  await pressGroupChip(ui, 'todo', 'Bug')
+  expect(await todoTitles(ui)).toEqual(['crash on save', 'typo in footer'])
+  expect(await chipSummary(ui, 'todo')).toEqual(['Epic1', 'Feature2', 'Bug2*', 'High2', 'Medium1', 'Low2'])
+  expect((await headerOf(ui, 'todo'))?.hasFilter).toBe(true)
+  expect((await groupOf(ui, 'todo'))?.isFolded).toBe(false)
+  await pressGroupChip(ui, 'todo', 'Bug')
+  expect(await todoTitles(ui)).toHaveLength(5)
+  expect((await headerOf(ui, 'todo'))?.hasFilter).toBe(false)
+
+  await pressGroupChip(ui, 'todo', 'Bug')
+  await pressGroupChip(ui, 'todo', 'Feature')
+  expect(await todoTitles(ui)).toEqual(['crash on save', 'typo in footer', 'export to csv', 'dark logo'])
+  await pressGroupChip(ui, 'todo', 'High')
+  expect(await todoTitles(ui)).toEqual(['crash on save', 'export to csv'])
+  expect(await chipSummary(ui, 'todo')).toEqual(['Epic1', 'Feature2*', 'Bug2*', 'High2*', 'Medium1', 'Low2'])
+  expect(await chipSummary(ui, 'ongoing')).toEqual(['Feature1', 'Medium1'])
+  await pressGroupChip(ui, 'todo', 'clear')
+  expect(await todoTitles(ui)).toHaveLength(5)
+  expect((await headerOf(ui, 'todo'))?.hasFilter).toBe(false)
+  expect(zonesOf((await headerOf(ui, 'todo')) as GroupPart, COLUMNS).some(zone => zone.index === 100)).toBe(false)
+
+  await toggleGroup(ui, 'todo')
+  expect((await groupOf(ui, 'todo'))?.isFolded).toBe(true)
+  await pressGroupChip(ui, 'todo', 'Low')
+  expect((await groupOf(ui, 'todo'))?.isFolded).toBe(false)
+  expect(await todoTitles(ui)).toEqual(['typo in footer', 'dark logo'])
+  await ui.unmount()
+})
+
+test('a selected value no task has any more is dropped, and a filter that hides an opened task closes it', async ($, on) => {
+  const w = filterSeed(on)
+  const ui = await start($, w)
+  await click(ui, 'f-2', AT.title)
+  expect(await ui.find({ key: 'opened-f-2' })).toBeDefined()
+  await pressGroupChip(ui, 'todo', 'High')
+  expect(await ui.find({ key: 'opened-f-2' })).toBeUndefined()
+  await pressGroupChip(ui, 'todo', 'High')
+  await pressGroupChip(ui, 'todo', 'Epic')
+  expect(await todoTitles(ui)).toEqual(['new onboarding'])
+  await callTool($, 'todo_update', { taskId: 'f-4', type: 'bug' })
+  expect((await headerOf(ui, 'todo'))?.hasFilter).toBe(false)
+  expect(await todoTitles(ui)).toHaveLength(5)
+  await ui.unmount()
+})
+
+test('an opened task that stops matching its group filter from inside its own card is closed, so no hidden card blocks the list', async ($, on) => {
+  const w = filterSeed(on)
+  const ui = await start($, w)
+  await pressGroupChip(ui, 'todo', 'Bug')
+  await click(ui, 'f-1', AT.title)
+  expect(await ui.find({ key: 'opened-f-1' })).toBeDefined()
+  await tap(ui, 'type-chip-f-1', 1, 0, 10)
+  expect(w.fileTasks().find(task => task.id === 'f-1')?.type).toBe('epic')
+  expect(await ui.find({ key: 'opened-f-1' })).toBeUndefined()
+  expect(await todoTitles(ui)).toEqual(['typo in footer'])
+  expect((await rowProps(ui, 'f-2') as unknown as { canDrag: boolean }).canDrag).toBe(true)
+  await ui.unmount()
+})
+
+for (const columns of [58, 50, 40]) {
+  test(`a header with six chips and a selection stays one line at ${columns} columns with every chip present`, async ($, on) => {
+    const w = filterSeed(on)
+    const ui = await start($, w)
+    await pressGroupChip(ui, 'todo', 'Bug')
+    const width = columns - 1.2
+    await ui.resize({ columns: Math.floor(width), rows: 1, in: 'group-todo' })
+    const header = (await ui.drawn({ in: 'group-todo' })) as unknown as DrawnNode
+    const parts = (header.children ?? []).filter((child): child is DrawnNode => typeof child !== 'string')
+    const cluster = parts[2]
+    const chips = (cluster?.children ?? []).filter((child): child is DrawnNode => typeof child !== 'string')
+    expect(chips.filter(chip => chip.props?.width !== 0.12)).toHaveLength(6)
+    const gap = Number(cluster?.props?.columnGap ?? 0)
+    const clusterWidth = chips.reduce((sum, chip) => sum + Number(chip.props?.width), 0) + (chips.length - 1) * gap
+    const hasClear = isClearShown((await headerOf(ui, 'todo')) as GroupPart, Math.floor(width))
+    const used = 0.24 + 0.6 + 0.38 + Number(parts[0]?.props?.width) + Number(parts[1]?.props?.width) + clusterWidth + 2 * 0.8 + (hasClear ? 0.8 + 1.92 : 0)
+    expect(used).toBeLessThanOrEqual(Math.floor(width))
+    expect(svgsIn(header).map(svg => svg.alt)).toEqual(['Open', 'Epic', 'Feature', 'Bug', 'High', 'Medium', 'Low', ...(hasClear ? ['Clear filter'] : [])])
+    await ui.unmount()
+  })
+}
+
+const chipZones = (props: GroupPart, columns: number) => zonesOf(props, columns).filter(zone => zone.index !== 100)
+
+for (const wantsClear of [false, true]) {
+  test(`a chip press never moves the chips${wantsClear ? ', and the x shows where it fits' : ' at a width where the x does not fit, and a second press on the same spot unselects'}`, async ($, on) => {
+    const w = filterSeed(on)
+    const ui = await start($, w)
+    const plain = (await headerOf(ui, 'todo')) as GroupPart
+    const selected = { ...plain, hasFilter: true }
+    const columns = Array.from({ length: 41 }, (_, index) => 70 - index).find(one => isClearShown(selected, one) === wantsClear && groupFitOf(selected, one).level < 2) ?? 0
+    expect(columns).toBeGreaterThan(0)
+    const before = chipZones(plain, columns)
+    const bug = before[plain.chips.findIndex(chip => chip.label === 'Bug')]
+    const x = ((bug?.from ?? 0) + (bug?.to ?? 0)) / 2
+    const press = () => ui.pointer({ type: 'down', x: Math.floor(x), y: 0, fine: { x, y: 0.6 }, button: 'left', in: 'group-todo' })
+    await ui.resize({ columns, rows: 1, in: 'group-todo' })
+    await press()
+    const after = (await headerOf(ui, 'todo')) as GroupPart
+    expect(after.hasFilter).toBe(true)
+    expect(chipZones(after, columns)).toEqual(before)
+    expect(groupFitOf(after, columns)).toEqual(groupFitOf(plain, columns))
+    expect(zonesOf(after, columns).some(zone => zone.index === 100)).toBe(wantsClear)
+    await ui.resize({ columns, rows: 1, in: 'group-todo' })
+    expect(svgsIn((await ui.drawn({ in: 'group-todo' })) as unknown as DrawnNode).some(svg => svg.alt === 'Clear filter')).toBe(wantsClear)
+    await press()
+    expect((await headerOf(ui, 'todo'))?.hasFilter).toBe(false)
+    expect((await groupOf(ui, 'todo'))?.isFolded).toBe(false)
+    await ui.unmount()
+  })
+}
+
+const linkWorld = (on: Parameters<typeof world>[0]) => {
+  const w = world(on)
+  seedInOrder(w, [
+    { id: 'k-1', title: 'linked parent', description: 'x', status: 'todo', priority: 'high', createdAt: 3, chat: { session: CHAT_A, at: 5 } },
+    { id: 'k-2', title: 'linked kid', description: '', status: 'todo', priority: 'low', createdAt: 4, parentId: 'k-1', chat: { session: CHAT_A, at: 6 } },
+    { id: 'k-3', title: 'not linked', description: 'y', status: 'todo', priority: 'low', createdAt: 2 },
+    { id: 'k-4', title: 'broken link', description: 'z', status: 'todo', priority: 'low', createdAt: 1, chat: { session: 'local_no/slash', at: 7 } },
+  ])
+  return w
+}
+const ID_X = 4
+
+test('a linked ID is drawn as a link and its press opens the chat without touching the card; an unlinked ID behaves as before; a drag from the ID still drags', async ($, on) => {
+  const w = linkWorld(on)
+  const ui = await start($, w)
+  expect(((await ui.find({ key: 'row-k-1' }))?.props.props as { isLinked: boolean }).isLinked).toBe(true)
+  expect(((await ui.find({ key: 'row-k-4' }))?.props.props as { isLinked: boolean }).isLinked).toBe(false)
+  await ui.resize({ columns: COLUMNS, rows: 1, in: 'row-k-1' })
+  expect(JSON.stringify(await ui.drawn({ in: 'row-k-1' }))).toContain('"color":"suggestion"')
+  await ui.resize({ columns: COLUMNS, rows: 1, in: 'row-k-3' })
+  expect(JSON.stringify(await ui.drawn({ in: 'row-k-3' }))).not.toContain('"color":"suggestion"')
+
+  await click(ui, 'k-1', ID_X)
+  expect(w.opened).toContain(`open claude://claude.ai/epitaxy/${CHAT_A}`)
+  expect(await ui.find({ key: 'opened-k-1' })).toBeUndefined()
+  await click(ui, 'k-1', CHIP_X)
+  expect(((await ui.find({ key: 'row-k-2' }))?.props.props as { isLinked: boolean }).isLinked).toBe(true)
+  const before = w.opened.length
+  await click(ui, 'k-3', ID_X)
+  expect(await ui.find({ key: 'opened-k-3' })).toBeDefined()
+  await click(ui, 'k-3', ID_X)
+  await click(ui, 'k-4', ID_X)
+  expect(await ui.find({ key: 'opened-k-4' })).toBeDefined()
+  await click(ui, 'k-4', ID_X)
+  expect(w.opened.length).toBe(before)
+
+  await ui.resize({ columns: COLUMNS, rows: 1, in: 'row-k-1' })
+  await ui.pointer({ type: 'down', x: ID_X, y: 0, fine: { x: ID_X + 0.5, y: 0.5 }, button: 'left', in: 'row-k-1' })
+  await ui.pointer({ type: 'move', x: ID_X, y: 1, fine: { x: ID_X + 0.5, y: 1.4 }, button: 'left', in: 'row-k-1' })
+  await ui.pointer({ type: 'move', x: ID_X, y: 5, fine: { x: ID_X + 0.5, y: 5.9 }, button: 'left', in: 'row-k-1' })
+  await ui.pointer({ type: 'up', x: ID_X, y: 5, fine: { x: ID_X + 0.5, y: 5.9 }, button: 'left', in: 'row-k-1' })
+  expect(w.fileTasks().filter(task => task.parentId === undefined).map(task => task.id)).toEqual(['k-3', 'k-4', 'k-1'])
+  expect(w.opened.length).toBe(before)
+  await ui.unmount()
+})
+
+for (const columns of [58, 52, 40]) {
+  test(`the Chat button sits in the action bar only for a linked task, opens the chat, and the bar stays on one line at ${columns} columns`, async ($, on) => {
+    const w = linkWorld(on)
+    const ui = await mountAt($, w, columns)
+    await click(ui, 'k-1', AT.title)
+    const bar = (await ui.find({ key: 'card-bar-k-1' })) as unknown as DrawnNode
+    const clients = (bar.children ?? []).flatMap(child => (typeof child === 'string' ? [] : child.type === 'Client' ? [child] : (child.children ?? []).filter((inner): inner is DrawnNode => typeof inner !== 'string' && inner.type === 'Client')))
+    expect(clients.map(child => child.props?.key)).toEqual(['type-chip-k-1', 'send-new-k-1', 'send-here-k-1', 'go-chat-k-1', 'date-k-1', 'edit-k-1', 'delete-k-1'])
+    const widths = clients.reduce((sum, child) => sum + Number(child.props?.width), 0) + clients.length * 0.6
+    expect(widths).toBeLessThanOrEqual(columns - 1.2 - 0.24 - 1.6 + 0.84)
+    expect(bar.props?.flexWrap).toBeUndefined()
+    await tap(ui, 'go-chat-k-1', 1, 0, 8)
+    expect(w.opened).toContain(`open claude://claude.ai/epitaxy/${CHAT_A}`)
+    await click(ui, 'k-1', AT.title)
+    await click(ui, 'k-3', AT.title)
+    expect(await ui.find({ key: 'go-chat-k-3' })).toBeUndefined()
+    await click(ui, 'k-3', AT.title)
+    await click(ui, 'k-4', AT.title)
+    expect(await ui.find({ key: 'go-chat-k-4' })).toBeUndefined()
+    await ui.unmount()
+  })
+}

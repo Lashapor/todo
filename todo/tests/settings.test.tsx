@@ -16,7 +16,11 @@ import {
   openProjectForm,
   openSettings,
   otherSession,
+  chipSummary,
+  groupTitles,
+  headerOf,
   pressChip,
+  pressGroupChip,
   seedInOrder,
   start,
   storedStatuses,
@@ -268,4 +272,48 @@ test('removing a status drops it from the grouped list, and a new status starts 
   expect(groupedNow(w)).toEqual(['todo', 'ongoing', 'review', 'finished'])
   expect(await switchLabel(ui, 'blocked')).toBe('Off')
   await ui.unmount()
+})
+
+test('priority counts are hidden by default, Show priority counts in More turns them on and back off, a hidden priority selection stops filtering and returns with them, and the switch survives a reload', async ($, on) => {
+  const w = world(on)
+  seedInOrder(w, [
+    { id: 'p-1', title: 'crash on save', description: '', status: 'todo', priority: 'high', type: 'bug', createdAt: 3 },
+    { id: 'p-2', title: 'pricing copy', description: '', status: 'todo', priority: 'low', type: 'feature', createdAt: 2 },
+  ])
+  const ui = await start($, w)
+  expect(await chipSummary(ui, 'todo')).toEqual(['Feature1', 'Bug1'])
+  await ui.resize({ columns: COLUMNS, rows: 1, in: 'group-todo' })
+  const header = (await ui.drawn({ in: 'group-todo' })) as unknown as DrawnNode
+  const cluster = ((header.children ?? [])[2] as DrawnNode | undefined)?.children ?? []
+  expect(cluster.filter(child => typeof child !== 'string' && child.props?.width === 0.12)).toHaveLength(0)
+  expect(svgsIn(header).map(svg => svg.alt)).toEqual(['Open', 'Feature', 'Bug'])
+
+  await openSettings(ui)
+  expect(await ui.find({ type: 'Text', text: 'Show priority counts' })).toBeDefined()
+  expect(((await ui.find({ key: 'show-priorities' }))?.props.props as { label: string }).label).toBe('Off')
+  await pressChip(ui, 'show-priorities')
+  expect((w.db.settings as { showPriorities?: boolean }).showPriorities).toBe(true)
+  await tap(ui, 'settings-icon', 1, 0, 3)
+  expect(await chipSummary(ui, 'todo')).toEqual(['Feature1', 'Bug1', 'High1', 'Low1'])
+  await pressGroupChip(ui, 'todo', 'High')
+  expect(await groupTitles(ui, 'ToDo')).toEqual(['crash on save'])
+
+  await tap(ui, 'settings-icon', 1, 0, 3)
+  await pressChip(ui, 'show-priorities')
+  await tap(ui, 'settings-icon', 1, 0, 3)
+  expect(await groupTitles(ui, 'ToDo')).toEqual(['crash on save', 'pricing copy'])
+  expect((await headerOf(ui, 'todo'))?.hasFilter).toBe(false)
+  expect(await chipSummary(ui, 'todo')).toEqual(['Feature1', 'Bug1'])
+
+  await tap(ui, 'settings-icon', 1, 0, 3)
+  await pressChip(ui, 'show-priorities')
+  await tap(ui, 'settings-icon', 1, 0, 3)
+  expect(await chipSummary(ui, 'todo')).toEqual(['Feature1', 'Bug1', 'High1*', 'Low1'])
+  expect(await groupTitles(ui, 'ToDo')).toEqual(['crash on save'])
+  await ui.unmount()
+
+  const again = await start($, w)
+  expect((w.db.settings as { showPriorities?: boolean }).showPriorities).toBe(true)
+  expect(await chipSummary(again, 'todo')).toEqual(['Feature1', 'Bug1', 'High1*', 'Low1'])
+  await again.unmount()
 })

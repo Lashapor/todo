@@ -30,6 +30,7 @@ export const Action = (props: ActionPart, surface: Surface) => {
       columnGap={0.6}
     >
       {props.action === 'edit' && iconSlot(surface.elements, ICON.pencil(), props.label, CHIP_ICON_PX)}
+      {props.action === 'openChat' && iconSlot(surface.elements, ICON.goChat(), props.label, CHIP_ICON_PX)}
       {props.action === 'clearSearch' ? (
         iconSlot(surface.elements, ICON.cross(), props.label, CHIP_ICON_PX)
       ) : isDanger ? (

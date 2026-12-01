@@ -3,6 +3,7 @@ import type { Priority, TaskType, TextSize, TextStep } from '../../types'
 import type { Layout } from './state'
 
 export const NOT_HOVERED = -1
+export const ID_ZONE = 1
 export const PX_X = 0.12
 export const PX_Y = 0.05
 export const ROOMY: Layout = { padX: 0.5, gap: 0.8, lead: 1.92, priority: 1.92, status: 1.92, select: 1.92 }
@@ -29,6 +30,11 @@ export const ICON_PX = 16
 export const CHEVRON_PX = 12
 export const TYPE_COLUMNS: readonly TaskType[] = ['epic', 'feature', 'bug']
 export const GROUP_COLUMNS = { arrow: 1.2, kind: 5.2, count: 2.8 }
+export const GROUP_FRAME = { edge: 0.12, left: 0.6, right: 0.38, gap: 0.8, labelMin: 3 }
+export const FILTER_CHIP = { height: 1.05, padX: 0.35, frame: 0.94, iconGap: 0.4, digit: 0.9, gaps: [0.8, 0.4, 0.3], separator: 0.12, separatorHeight: 0.8 }
+export const FILTER_CLEAR = { width: 1.92, height: 1.05, reach: 0.3 }
+export const FILTER_CLEAR_INDEX = 100
+export const SELECTED_TINT = { fill: '24', edge: '80' }
 
 export const NOTES_MARK = '≡'
 export const CHEVRON = { closed: '▸', open: '▾' }

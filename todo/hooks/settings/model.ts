@@ -78,5 +78,6 @@ export const settingsFrom = (value: unknown): Settings => {
     statuses,
     showIds: stored.showIds !== false,
     ...groupByDateFrom(stored.groupByDate),
+    ...(typeof stored.showPriorities === 'boolean' ? { showPriorities: stored.showPriorities } : {}),
   }
 }

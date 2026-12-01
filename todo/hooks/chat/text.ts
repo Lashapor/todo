@@ -22,6 +22,13 @@ const indent = (text: string) =>
     .map(line => `   ${line}`)
     .join('\n')
 
+export const chatNameOf = (codes: readonly string[], title?: string) => {
+  const [only] = codes
+  return capped(codes.length === 1 && only !== undefined && title !== undefined ? `${only} - ${title}` : codes.join('-'))
+}
+
+const namingText = (chatName: string) => `Also name this chat "${chatName}".`
+
 const ruleText = (named: string, isOne: boolean, ongoing: string | undefined, review: string | undefined, done: string) => {
   const start = ongoing === undefined ? [] : [`BEFORE ANYTHING ELSE, set ${named} to "${ongoing}" with todo_update, then do the work.`]
   const subject = ongoing !== undefined ? (isOne ? 'the work' : 'the work on a task') : isOne ? `the work on ${named}` : `the work on any of ${named}`
@@ -30,30 +37,32 @@ const ruleText = (named: string, isOne: boolean, ongoing: string | undefined, re
   return [...start, ...finish, guard].join(' ')
 }
 
-const workRule = (ids: readonly string[], statuses: readonly StatusDef[]) => {
+const workRule = (ids: readonly string[], statuses: readonly StatusDef[], chatName: string) => {
+  if (ids.length === 0) return ''
   const ongoing = statusOf(statuses, ONGOING_STATUS)
   const review = statusOf(statuses, REVIEW_STATUS)
-  if (ids.length === 0 || (ongoing === undefined && review === undefined)) return ''
   const done = statusOf(statuses, DONE_STATUS)?.name ?? DEFAULT_DONE.name
-  return ruleText(ids.join(', '), ids.length === 1, ongoing?.name, review?.name, done)
+  const rule = ongoing === undefined && review === undefined ? [] : [ruleText(ids.join(', '), ids.length === 1, ongoing?.name, review?.name, done)]
+  return [...rule, namingText(chatName)].join(' ')
 }
 
-export const INSTRUCTION_PLACEHOLDERS = { ids: '{ids}', inProgress: '{inProgress}', review: '{review}', done: '{done}' } as const
+export const INSTRUCTION_PLACEHOLDERS = { ids: '{ids}', inProgress: '{inProgress}', review: '{review}', done: '{done}', chatName: '{chatName}' } as const
 
 export const defaultInstruction = () =>
-  ruleText(INSTRUCTION_PLACEHOLDERS.ids, false, INSTRUCTION_PLACEHOLDERS.inProgress, INSTRUCTION_PLACEHOLDERS.review, INSTRUCTION_PLACEHOLDERS.done)
+  `${ruleText(INSTRUCTION_PLACEHOLDERS.ids, false, INSTRUCTION_PLACEHOLDERS.inProgress, INSTRUCTION_PLACEHOLDERS.review, INSTRUCTION_PLACEHOLDERS.done)} ${namingText(INSTRUCTION_PLACEHOLDERS.chatName)}`
 
 const statusNameOf = (statuses: readonly StatusDef[], id: string) => statusOf(statuses, id)?.name ?? defaultStatusOf(id)?.name ?? id
 
-const filledInstruction = (instruction: string, ids: readonly string[], statuses: readonly StatusDef[]) =>
+const filledInstruction = (instruction: string, ids: readonly string[], statuses: readonly StatusDef[], chatName: string) =>
   instruction
     .replaceAll(INSTRUCTION_PLACEHOLDERS.ids, ids.join(', '))
+    .replaceAll(INSTRUCTION_PLACEHOLDERS.chatName, chatName)
     .replaceAll(INSTRUCTION_PLACEHOLDERS.inProgress, statusNameOf(statuses, ONGOING_STATUS))
     .replaceAll(INSTRUCTION_PLACEHOLDERS.review, statusNameOf(statuses, REVIEW_STATUS))
     .replaceAll(INSTRUCTION_PLACEHOLDERS.done, statusNameOf(statuses, DONE_STATUS))
 
-const withWorkRule = (text: string, ids: readonly string[], statuses: readonly StatusDef[], instruction: string | undefined) => {
-  const rule = typeof instruction !== 'string' ? workRule(ids, statuses) : filledInstruction(instruction, ids, statuses).trim()
+const withWorkRule = (text: string, ids: readonly string[], statuses: readonly StatusDef[], instruction: string | undefined, chatName: string) => {
+  const rule = typeof instruction !== 'string' ? workRule(ids, statuses, chatName) : filledInstruction(instruction, ids, statuses, chatName).trim()
   return rule === '' ? text : `${text}\n\n${rule}`
 }
 
@@ -81,14 +90,14 @@ export const promptFor = (
     const head = `${ONE_TASK_LEAD}${named(only)}\n${ONE_TASK_SECOND}${TYPE_LABEL[only.type]} | Priority: ${PRIORITY[only.priority].label} | Status: ${statusName(only)}`
     const kids = subtaskLines(only, '   ')
     const withKids = kids.length === 0 ? head : `${head}\nSubtasks:\n${kids.join('\n')}`
-    return withWorkRule(description === '' ? withKids : `${withKids}\n\n${description}`, ids, statuses, instruction)
+    return withWorkRule(description === '' ? withKids : `${withKids}\n\n${description}`, ids, statuses, instruction, chatNameOf(ids, only.title))
   }
   const items = list.map((task, index) => {
     const description = descriptionOf(task)
     const head = [`${index + 1}. ${named(task)} [${describe(task)}]`, ...subtaskLines(task, '   ')].join('\n')
     return description === '' ? head : `${head}\n${indent(description)}`
   })
-  return withWorkRule(`${MANY_TASKS_LEAD} (project ${name}, key ${key}):\n\n${items.join('\n\n')}`, ids, statuses, instruction)
+  return withWorkRule(`${MANY_TASKS_LEAD} (project ${name}, key ${key}):\n\n${items.join('\n\n')}`, ids, statuses, instruction, chatNameOf(ids))
 }
 
 const capped = (title: string) => (title.length <= CHAT_TITLE_LIMIT ? title : `${title.slice(0, CHAT_TITLE_LIMIT - CUT_MARK.length).trimEnd()}${CUT_MARK}`)
@@ -96,7 +105,7 @@ const capped = (title: string) => (title.length <= CHAT_TITLE_LIMIT ? title : `$
 const oneTaskTitle = (first: string, second: string) => {
   const [id = '', ...words] = first.slice(ONE_TASK_LEAD.length).split(' ')
   const title = words.join(' ').trim()
-  return TASK_ID_SHAPE.test(id) && title !== '' && second.startsWith(ONE_TASK_SECOND) ? capped(`${id}-${title}`) : undefined
+  return TASK_ID_SHAPE.test(id) && title !== '' && second.startsWith(ONE_TASK_SECOND) ? chatNameOf([id], title) : undefined
 }
 
 const listedIds = (lines: readonly string[]) =>
@@ -120,7 +129,7 @@ export const sentTaskText = (prompt: string) => {
   }
   if (!first.startsWith(MANY_TASKS_LEAD)) return undefined
   const codes = listedIds([second, ...rest])
-  return codes.length === 0 ? undefined : { codes, title: capped(codes.join(',')) }
+  return codes.length === 0 ? undefined : { codes, title: chatNameOf(codes) }
 }
 
 export const chatTitleOf = (prompt: string) => sentTaskText(prompt)?.title

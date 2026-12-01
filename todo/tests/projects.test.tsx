@@ -137,7 +137,7 @@ test('the Save button stores a typed path', async ($, on) => {
   const ui = await start($, w)
   await openSettings(ui)
   await ui.input({ key: 'path-/work/alpha-0', text: '~/Notes/alpha.json', kind: 'change' })
-  expect((await ui.find({ key: 'path-/work/alpha-0' }))?.props.value).toBe('~/Notes/alpha.json')
+  expect((await ui.find({ key: 'path-/work/alpha-0' }))?.props.value).toBe(ALPHA_FILE)
   await pressChip(ui, 'project-save-/work/alpha')
   expect((w.db.projects as { file: string }[])[0]?.file).toBe(`${HOME}/Notes/alpha.json`)
   expect(w.files[`${HOME}/Notes/alpha.json`]).toBeDefined()

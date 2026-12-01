@@ -28,6 +28,7 @@ export const NEST_EDGE = 0.4
 export const ID_CHAR_WIDTH = 0.9
 export const ID_PAD = 0.8
 export const ID_SWITCH_WIDTH = 5
+export const MORE_LABEL_WIDTH = 16
 export const QUICK_ACTION_WIDTH = 6
 export const DATE_GROUP_TITLE = 'Group by meeting date'
 export const DATE_GROUP_HELP = "Splits a status's tasks into days by their meeting date, newest day first."
@@ -51,6 +52,8 @@ export const CHIP_PAD = 1.65
 export const CHIP_ICON_WIDTH = 1.92
 export const CHIP_ICON_GAP = 0.6
 export const CHAT_LABEL: Record<ChatWhere, string> = { new: 'New', here: 'This' }
+export const GO_CHAT_LABEL = 'Chat'
+export const GO_CHAT_PAD = 1.2
 export const CHIP_MAX_WIDTH = 26
 export const CHIP_NAME_LIMIT = 24
 export const CHIP_CHAR_WIDTH = 0.95
@@ -115,7 +118,7 @@ export const INFO_HEIGHT = 1
 export const RESET_LABEL = 'Reset to default'
 export const INSTRUCTION_LABEL = 'AI instruction'
 export const INSTRUCTION_HELP =
-  'Added to the end of every task sent to a chat from this project. Use it to tell the AI how to work. {ids} becomes the codes of the tasks sent; {inProgress}, {review} and {done} become the current names of those statuses. Leave it empty to add nothing.'
+  'Added to the end of every task sent to a chat from this project. Use it to tell the AI how to work. {ids} becomes the codes of the tasks sent; {inProgress}, {review} and {done} become the current names of those statuses; {chatName} becomes the name for the chat: the task code and title for one task, or the codes joined by - for several. Leave it empty to add nothing.'
 export const MIN_INSTRUCTION_ROWS = 3
 export const CHAT_PLACE_LABEL = { local: 'Local folder', cloud: 'Cloud environment', ssh: 'SSH' } as const
 export const NEW_CHAT_LABEL = 'New chats open in'

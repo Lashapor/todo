@@ -2,6 +2,7 @@ import type { EngineInterface, RenderSurface } from 'claude-code'
 
 import type { ActionMessage, CalendarStepMessage, RowMessage } from '../../types'
 
+import { openTaskChat } from '../chat/link'
 import { sendTask } from '../chat/send'
 import { onDrag } from '../drag/drop'
 import { endLiveDrag } from '../drag/live'
@@ -11,7 +12,7 @@ import { saveProject, setProjectColor } from '../projects/edit'
 import { openProjectForm, submitProjectForm } from '../projects/form'
 import { resetInstruction, setChatPlace, toggleInstructionInfo, toggleProjectCard } from '../projects/instruction'
 import { isChatPlace } from '../projects/new-chat'
-import { setAllDateGroups, setTextSize, toggleDateGroup, toggleSection, toggleSettings, toggleShowIds } from '../settings/store'
+import { setAllDateGroups, setTextSize, toggleDateGroup, togglePriorities, toggleSection, toggleSettings, toggleShowIds } from '../settings/store'
 import {
   closeCalendar,
   CREATE_ID,
@@ -38,8 +39,10 @@ import {
   pickStatus,
   startEditing,
   toggleFinished,
+  clearGroupFilter,
   toggleDay,
   toggleGroup,
+  toggleGroupFilter,
   toggleType,
 } from '../tasks/actions'
 import { pickMeetingDay, stepCalendar, toggleCalendar } from '../tasks/calendar'
@@ -57,6 +60,7 @@ import {
   isChoiceMessage,
   isDayFoldMessage,
   isDragMessage,
+  isGroupFilterMessage,
   isGroupMessage,
   isNotesMessage,
   isPickMessage,
@@ -71,6 +75,7 @@ async function onRowMessage($: EngineInterface, message: RowMessage) {
   if (target === 'select') return updateSelectedIds($, ids => toggleId(ids, id))
   if (target === 'priority' || target === 'status') return toggleMenu($, id, target)
   if (target === 'subtasks') return updateExpandedIds($, ids => toggleId(ids, id))
+  if (target === 'chat') return openTaskChat($, id)
   return openTask($, id)
 }
 
@@ -87,6 +92,8 @@ async function onAction($: EngineInterface, message: ActionMessage) {
   if (message.action === 'clearSearch') return clearSearch($)
   if (message.action === 'addSubtask') return openCreate($, message.value)
   if (message.action === 'toggleIds') return toggleShowIds($)
+  if (message.action === 'togglePriorities') return togglePriorities($)
+  if (message.action === 'openChat') return openTaskChat($, message.value)
   if (message.action === 'instructionInfo') return toggleInstructionInfo($, message.value)
   if (message.action === 'resetInstruction') return resetInstruction($, message.value)
   if (message.action === 'chatPlace') return onChatPlace($, message.value)
@@ -153,6 +160,7 @@ export async function onListMessage($: EngineInterface, data: unknown, surface: 
   if (isCalendarStepMessage(data)) return onCalendarStep($, data)
   if (isCalendarDayMessage(data)) return pickMeetingDay($, data.calendar, data.day)
   if (isDragMessage(data)) return onDrag($, data)
+  if (isGroupFilterMessage(data)) return data.kind === 'clear' ? clearGroupFilter($, data.groupFilter) : toggleGroupFilter($, data.groupFilter, data.kind, data.value)
   if (isGroupMessage(data)) return toggleGroup($, data.group)
   if (isDayFoldMessage(data)) return toggleDay($, data.dayFold, data.day)
   if (isRowMessage(data)) return onRowMessage($, data)

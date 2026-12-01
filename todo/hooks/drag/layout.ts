@@ -1,7 +1,8 @@
-import type { DayFolds, DropMark, Status, StatusDef, Task } from '../../types'
+import type { DayFolds, DropMark, GroupFilter, Status, StatusDef, Task } from '../../types'
 
 import { shownStatusOf } from '../statuses/list'
 import { isDayFolded, NO_DAY_FOLDS } from '../tasks/day-folds'
+import { activeFilter, groupRows, isFiltering } from '../tasks/group-filter'
 import { dayBuckets } from '../tasks/model'
 import { isTopLevel, parentOf, subtasksOf } from '../tasks/subtasks'
 import { DAY_HEIGHT, DROP_REACH, GAP_HEIGHT, GROUP_HEIGHT, HAIRLINE_HEIGHT, NEST_EDGE, ROW_HEIGHT } from '../theme'
@@ -60,6 +61,8 @@ export const dropLayout = (
   expanded: readonly string[] = [],
   dated: readonly Status[] = [],
   dayFolds: DayFolds = NO_DAY_FOLDS,
+  filters: Readonly<Record<Status, GroupFilter>> = {},
+  showsPriorities = false,
 ): DropLayout => {
   const draggedTask = list.find(task => task.id === draggedId)
   const parent = draggedTask === undefined ? undefined : parentOf(list, draggedTask)
@@ -92,7 +95,10 @@ export const dropLayout = (
     return { tops, ends }
   }
   statuses.forEach(({ id: status }, order) => {
-    const members = list.filter(task => shownStatusOf(statuses, task.status).id === status && isTopLevel(list, task))
+    const all = list.filter(task => shownStatusOf(statuses, task.status).id === status && isTopLevel(list, task))
+    const isFiltered = isFiltering(activeFilter(filters[status], all, showsPriorities))
+    const members = groupRows(all, filters[status], showsPriorities)
+    const statusIds = all.map(task => task.id)
     if (order > 0) y += GAP_HEIGHT
     headers.push({ status, top: y })
     const regionTop = y
@@ -100,15 +106,16 @@ export const dropLayout = (
     if (folded.includes(status) || members.length === 0) return
     if (!dated.includes(status)) {
       const { tops, ends } = placeRows(members)
-      slots.push(...slotsAlong(members, tops, ends, status, draggedId))
+      const rowIds = members.map(task => task.id)
+      const placed = slotsAlong(members, tops, ends, status, draggedId)
+      slots.push(...(isFiltered ? placed.map(slot => ({ ...slot, index: statusIndexAt(statusIds, rowIds, slot.at, draggedId) })) : placed))
       return
     }
-    const statusIds = members.map(task => task.id)
     for (const bucket of dayBuckets(members)) {
       const from = y
       y += DAY_HEIGHT
       const ids = bucket.tasks.map(task => task.id)
-      if (isDayFolded(dayFolds, status, bucket.day)) {
+      if (!isFiltered && isDayFolded(dayFolds, status, bucket.day)) {
         buckets.push({ status, from, to: y, ids })
         continue
       }

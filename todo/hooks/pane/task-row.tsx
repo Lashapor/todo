@@ -5,6 +5,7 @@ import type { ListPart, Task } from '../../types'
 import { TEXT_SIZE } from '../settings/model'
 import { toggleMenu, updateExpandedIds, updateSelectedIds } from '../state'
 import { chipOf, isDone, shownStatusOf } from '../statuses/list'
+import { chatLinkOf } from '../chat/link'
 import { openTask, toggleFinished } from '../tasks/actions'
 import { PRIORITY } from '../tasks/model'
 import { CARD_BORDER_COLUMNS, CARD_BORDER_LINES, CARD_EDGE, CARD_GAP, DIVIDER, HAIRLINE_HEIGHT, MENU_DROP, ROW_HEIGHT } from '../theme'
@@ -30,6 +31,7 @@ export function taskRowOf($: EngineInterface, v: View, menus: Menus, opened: Ope
     isTracing,
     taskId: idOf(task),
     idWidth,
+    isLinked: chatLinkOf(task.chat) !== undefined,
     isFaded: open.length > 0 && !open.includes(task.id) && !(isFloating && task.parentId !== undefined && open.includes(task.parentId)),
     canDrag,
     indent,

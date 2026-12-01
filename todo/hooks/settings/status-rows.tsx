@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { StatusDef } from '../../types'
 
-import { clearProjectError, updatePathDrafts, updatePendingStatusRemove } from '../state'
+import { clearProjectError, rememberShown, updatePathDrafts, updatePendingStatusRemove } from '../state'
 import { addStatus, askStatusRemove, confirmStatusRemove, renameStatus, saveStatus, setColor } from '../statuses/edit'
 import { ANCHOR_STATUSES, chipOf, cleanStatusName, DEFAULT_TODO, NEW_STATUS_ID, statusKey } from '../statuses/list'
 import {
@@ -23,7 +23,7 @@ import { setAllDateGroups, toggleDateGroup } from './store'
 
 export function statusRowsOf($: EngineInterface, v: View, panelControls: PanelControls) {
   const { Box, Button, datedStatuses, entryHint, errorLine, groupLabelWidth, Input, isTerminal, list, part, pathRound, projectName, statuses, statusRemoving, Text } = v
-  const { draftText, solid } = panelControls
+  const { draftText, shownText, solid } = panelControls
 
   const statusSwatches = (status: StatusDef) =>
     part(
@@ -63,15 +63,17 @@ export function statusRowsOf($: EngineInterface, v: View, panelControls: PanelCo
     const key = statusKey(status.id)
     const nameDraft = draftText(key, status.name)
     const isEdited = cleanStatusName(nameDraft) !== status.name
+    const shown = shownText(key, nameDraft)
     return (
       <Box key={`status-${status.id}`} flexDirection="column" gap="xs">
         <Box flexDirection="row" alignItems="center" gap="xs" flexWrap="wrap">
           <Input
             key={`status-name-${status.id}-${pathRound}`}
             placeholder={status.name}
-            value={nameDraft}
+            value={shown}
             {...entryHint}
             onInput={async text => {
+              await rememberShown($, key, shown)
               await updatePathDrafts($, current => ({ ...current, [key]: text }))
               await clearProjectError($, key)
             }}
@@ -93,25 +95,29 @@ export function statusRowsOf($: EngineInterface, v: View, panelControls: PanelCo
     )
   }
 
-  const addStatusField = () => (
-    <Box key="status-add-row" flexDirection="column" gap="xs">
-      <Box flexDirection="row" alignItems="center" gap="xs">
-        <Input
-          key={`status-name-${NEW_STATUS_ID}-${pathRound}`}
-          placeholder="Add status"
-          value={draftText(statusKey(NEW_STATUS_ID), '')}
-          {...entryHint}
-          onInput={async text => {
-            await updatePathDrafts($, current => ({ ...current, [statusKey(NEW_STATUS_ID)]: text }))
-            await clearProjectError($, statusKey(NEW_STATUS_ID))
-          }}
-          onSubmit={text => addStatus($, text)}
-        />
-        {solid('status-add', 'addStatus', '', 'softBlue', 'Add', true) ?? <Button key="status-add" variant="primary" label="+ Add" onPress={() => saveStatus($, NEW_STATUS_ID)} />}
+  const addStatusField = () => {
+    const shown = shownText(statusKey(NEW_STATUS_ID), draftText(statusKey(NEW_STATUS_ID), ''))
+    return (
+      <Box key="status-add-row" flexDirection="column" gap="xs">
+        <Box flexDirection="row" alignItems="center" gap="xs">
+          <Input
+            key={`status-name-${NEW_STATUS_ID}-${pathRound}`}
+            placeholder="Add status"
+            value={shown}
+            {...entryHint}
+            onInput={async text => {
+              await rememberShown($, statusKey(NEW_STATUS_ID), shown)
+              await updatePathDrafts($, current => ({ ...current, [statusKey(NEW_STATUS_ID)]: text }))
+              await clearProjectError($, statusKey(NEW_STATUS_ID))
+            }}
+            onSubmit={text => addStatus($, text)}
+          />
+          {solid('status-add', 'addStatus', '', 'softBlue', 'Add', true) ?? <Button key="status-add" variant="primary" label="+ Add" onPress={() => saveStatus($, NEW_STATUS_ID)} />}
+        </Box>
+        {errorLine(statusKey(NEW_STATUS_ID))}
       </Box>
-      {errorLine(statusKey(NEW_STATUS_ID))}
-    </Box>
-  )
+    )
+  }
 
   const statusChip = (status: StatusDef) => {
     const chip = chipOf(status.id, statuses)

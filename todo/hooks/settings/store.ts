@@ -6,6 +6,7 @@ import {
   closeCalendar,
   closeMenu,
   CREATE_ERROR_KEY,
+  forgetShown,
   readSettings,
   readViewMode,
   updateOpenSections,
@@ -19,6 +20,7 @@ import {
 } from '../state'
 import { settleInstructions } from '../projects/instruction'
 import { serially } from '../storage/serially'
+import { settleSearch } from '../tasks/search'
 import { sameJson, toggleId } from '../util'
 import { datedStatusesOf, settingsFrom } from './model'
 
@@ -34,8 +36,10 @@ export async function toggleSettings($: EngineInterface) {
   await closeMenu($)
   await closeCalendar($)
   await settleInstructions($)
+  await settleSearch($)
   const next = (await readViewMode($)) === 'settings' ? 'list' : 'settings'
   if (next === 'settings') await updatePathDrafts($, () => ({}))
+  await forgetShown($)
   await updatePendingDelete($, () => null)
   await updatePendingStatusRemove($, () => null)
   await updateProjectForm($, () => null)
@@ -67,6 +71,14 @@ export function toggleShowIds($: EngineInterface) {
   return writeSettings($, known => ({ ...known, showIds: !known.showIds }))
 }
 
+export function togglePriorities($: EngineInterface) {
+  return writeSettings($, known => ({ ...known, showPriorities: known.showPriorities !== true }))
+}
+
+export async function showsPrioritiesNow($: EngineInterface) {
+  return (await storedSettings($)).showPriorities === true
+}
+
 export function toggleDateGroup($: EngineInterface, status: Status) {
   return writeSettings($, known => {
     const grouped = datedStatusesOf(known)
@@ -80,5 +92,6 @@ export function setAllDateGroups($: EngineInterface, isOn: boolean) {
 
 export async function toggleSection($: EngineInterface, id: string) {
   await settleInstructions($)
+  await forgetShown($)
   return updateOpenSections($, ids => toggleId(ids, id))
 }

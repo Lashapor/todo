@@ -2,6 +2,7 @@ import type { Register } from 'claude-code'
 
 import type { ListPart } from '../types'
 
+import { linkSentTasks } from './chat/link'
 import { fileIntoSection } from './chat/section'
 import { firstPromptTasks } from './chat/title'
 import { toggleDragDebug } from './drag/debug-log'
@@ -36,6 +37,7 @@ export const register: Register = on => {
   on('tool.run', { tool: 'mcp__todo__todo_update' }, async ($, e) => toolReply(toolUpdate($, toolInput(e))))
 
   on('classic.UserPromptSubmit', async ($, e, next) => {
+    await linkSentTasks($, e.prompt, e.agent_id, e.source).catch(() => undefined)
     const sent = await firstPromptTasks($, e.prompt, e.agent_id, e.source).catch(() => undefined)
     const context = sent === undefined ? undefined : await fileIntoSection($, sent.codes).catch(() => undefined)
     const result = await next(e)

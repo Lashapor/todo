@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { CalendarView, CreateDraft, DayFolds, FieldDraft, InstructionDraft, Menu, PendingDelete, PendingTaskDelete, Project, ProjectForm, Settings, Status, Task, TaskType, View } from '../types'
+import type { CalendarView, CreateDraft, DayFolds, FieldDraft, GroupFilter, InstructionDraft, Menu, PendingDelete, PendingTaskDelete, Project, ProjectForm, Settings, ShownFields, Status, Task, TaskType, View } from '../types'
 
 export const PANE = 'todo'
 export const PANE_TITLE = 'ToDo'
@@ -370,6 +370,47 @@ export function updateDayFolds($: EngineInterface, change: (current: DayFolds) =
   return update($, dayFolds, change)
 }
 
+const searchDrawn = atom({ plugin: 'todo', key: 'searchDrawn' } as const, '', { shape: 'search-drawn-1' })
+
+export function readSearchDrawn($: EngineInterface) {
+  return read($, searchDrawn)
+}
+
+export function updateSearchDrawn($: EngineInterface, change: (current: string) => string) {
+  return update($, searchDrawn, change)
+}
+
+const shownFields = atom({ plugin: 'todo', key: 'shownFields' } as const, { round: 0, values: {} }, { shape: 'shown-fields-1' })
+
+export function readShownFields($: EngineInterface) {
+  return read($, shownFields)
+}
+
+export function updateShownFields($: EngineInterface, change: (current: ShownFields) => ShownFields) {
+  return update($, shownFields, change)
+}
+
+const groupFilters = atom({ plugin: 'todo', key: 'groupFilters' } as const, {}, { shape: 'group-filters-1' })
+
+export function readGroupFilters($: EngineInterface) {
+  return read($, groupFilters)
+}
+
+export function updateGroupFilters($: EngineInterface, change: (current: Record<string, Record<Status, GroupFilter>>) => Record<string, Record<Status, GroupFilter>>) {
+  return update($, groupFilters, change)
+}
+
+export async function readActiveFilters($: EngineInterface): Promise<Record<Status, GroupFilter>> {
+  return (await read($, groupFilters))[await read($, activeId)] ?? {}
+}
+
+export async function setActiveFilter($: EngineInterface, status: Status, filter: GroupFilter) {
+  const project = await read($, activeId)
+  const current = (await read($, groupFilters))[project]?.[status]
+  if (JSON.stringify(current ?? { types: [], priorities: [] }) === JSON.stringify(filter)) return
+  await update($, groupFilters, all => ({ ...all, [project]: { ...(all[project] ?? {}), [status]: filter } }))
+}
+
 export const entryKey = (round: number) => `new-${round}`
 
 export const NEW_PROJECT_KEY = 'new'
@@ -405,6 +446,20 @@ export async function clearProjectError($: EngineInterface, key: string) {
   if ((await read($, projectErrors))[key] !== undefined) await setProjectError($, key, undefined)
 }
 
-export function forgetDraft($: EngineInterface, key: string) {
-  return update($, pathDrafts, drafts => Object.fromEntries(Object.entries(drafts).filter(([one]) => one !== key)))
+export async function rememberShown($: EngineInterface, key: string, value: string) {
+  const round = await read($, fieldRound)
+  const current = await read($, shownFields)
+  if (current.round === round && current.values[key] !== undefined) return
+  await update($, shownFields, now => ({ round, values: { ...(now.round === round ? now.values : {}), [key]: value } }))
+}
+
+export async function forgetShown($: EngineInterface, key?: string) {
+  const current = await read($, shownFields)
+  if (Object.keys(current.values).length === 0 || (key !== undefined && current.values[key] === undefined)) return
+  await update($, shownFields, now => ({ ...now, values: key === undefined ? {} : Object.fromEntries(Object.entries(now.values).filter(([one]) => one !== key)) }))
+}
+
+export async function forgetDraft($: EngineInterface, key: string) {
+  await update($, pathDrafts, drafts => Object.fromEntries(Object.entries(drafts).filter(([one]) => one !== key)))
+  await forgetShown($, key)
 }

@@ -1,4 +1,4 @@
-import type { Priority } from '../../types'
+import type { Priority, TaskType } from '../../types'
 
 export const SVG_HEAD = '<svg xmlns="http://www.w3.org/2000/svg"'
 const CHECK_PATH = 'M4.6 8.3l2.2 2.2 4.6-4.8'
@@ -16,6 +16,7 @@ const FEATURE_BLUE = '#4688ec'
 const BUG_RED = '#e2584a'
 const EPIC_PURPLE = '#a45cf0'
 
+export const TYPE_STROKE: Record<TaskType, string> = { epic: EPIC_PURPLE, feature: FEATURE_BLUE, bug: BUG_RED }
 export const PRIORITY_STROKE: Record<Priority, string> = { high: '#e2584a', medium: '#e8a33d', low: '#4688ec' }
 export const PRIORITY_PATH: Record<Priority, string> = { high: 'M3.5 10.5L8 6l4.5 4.5', medium: 'M3.5 6.2h9M3.5 9.8h9', low: 'M3.5 5.5L8 10l4.5-4.5' }
 
@@ -45,6 +46,8 @@ export const ICON = {
     `${SVG_HEAD} width="16" height="16" viewBox="0 0 16 16"><path fill="${BUG_RED}" d="M6.5 1h3a1 1 0 0 1 1 1v1H14a.5.5 0 0 1 .5.5V4a.5.5 0 0 1-.5.5H2a.5.5 0 0 1-.5-.5v-.5A.5.5 0 0 1 2 3h3.5V2a1 1 0 0 1 1-1z"/><path fill="${BUG_RED}" d="M3 5.5h10l-.8 8.6A1.5 1.5 0 0 1 10.7 15.5H5.3a1.5 1.5 0 0 1-1.5-1.4z"/><path d="M6.5 7.5v5.5M9.5 7.5v5.5" stroke="#ffffff" stroke-width="1" stroke-linecap="round"/></svg>`,
   dayRight: () => smallChevron('M3.75 2L6.75 5l-3 3'),
   dayDown: () => smallChevron('M2 3.75L5 6.75l3-3'),
+  goChat: () =>
+    `${SVG_HEAD} width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#2f6fed" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 2.5h9.6a1.7 1.7 0 0 1 1.7 1.7v5.9a1.7 1.7 0 0 1-1.7 1.7H7.4L4.3 14.3v-2.5H3.2a1.7 1.7 0 0 1-1.7-1.7V4.2a1.7 1.7 0 0 1 1.7-1.7z"/><path d="M6.4 9.2l3.4-3.4M7.3 5.8h2.5v2.5"/></svg>`,
   calendar: (stroke = ICON_GRAY) =>
     `${SVG_HEAD} width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="${stroke}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="11" rx="2.2"/><path d="M2 6.6h12M5.4 1.6v2.8M10.6 1.6v2.8"/></svg>`,
   sliders: (px: number, stroke: string) =>

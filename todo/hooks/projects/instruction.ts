@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { ChatPlace, Project } from '../../types'
 
-import { readInstructionDrafts, updateFieldRound, updateInstructionDrafts, updateOpenInfoIds, updateOpenProjectIds } from '../state'
+import { forgetShown, readInstructionDrafts, updateFieldRound, updateInstructionDrafts, updateOpenInfoIds, updateOpenProjectIds } from '../state'
 import { fileExists, readProjectFile, writeProjectFile } from '../storage/files'
 import { serially } from '../storage/serially'
 import { sameJson, toggleId } from '../util'
@@ -95,5 +95,6 @@ export function toggleInstructionInfo($: EngineInterface, id: string) {
 
 export async function toggleProjectCard($: EngineInterface, id: string) {
   await settleInstructions($)
+  await forgetShown($)
   await updateOpenProjectIds($, ids => toggleId(ids, id))
 }

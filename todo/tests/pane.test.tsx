@@ -18,10 +18,12 @@ import {
   openCreate,
   openDays,
   openDoneDay,
+  pressGroupChip,
   openSettings,
   rowOf,
   rows,
   seedInOrder,
+  showPriorityCounts,
   seedThree,
   setDescription,
   start,
@@ -235,6 +237,7 @@ test('a count of 16 is one non-wrapping Text', async ($, on) => {
   w.db['project:/work/alpha'] = Array.from({ length: 16 }, (_, index) => ({
     id: `n-${index}`, title: `task ${index}`, description: '', status: 'ongoing', priority: 'low', type: 'bug', createdAt: index,
   }))
+  showPriorityCounts(w)
   const ui = await start($, w)
   await ui.resize({ columns: COLUMNS, rows: 1, in: 'group-ongoing' })
   const found: Record<string, unknown>[] = []
@@ -244,8 +247,8 @@ test('a count of 16 is one non-wrapping Text', async ($, on) => {
     for (const child of node.children ?? []) walk(child)
   }
   walk((await ui.drawn({ in: 'group-ongoing' })) as unknown as DrawnNode)
-  expect(found.length).toBe(1)
-  expect(found[0]?.wrap).toBe('truncate-end')
+  expect(found.length).toBe(2)
+  expect(found.map(text => text.wrap)).toEqual(['truncate-end', 'truncate-end'])
   await ui.unmount()
 })
 
@@ -530,5 +533,82 @@ test('stale day keys of a removed status or an emptied day are dropped on the ne
   expect(await listOrder(ui)).toEqual(['day-todo-2026-03-06', 'day-todo-2026-03-05', 'row-t-2', 'day-finished-2026-03-06', 'row-d-1', 'day-finished-2026-03-04'])
   await tap(ui, 'day-finished-2026-03-04', 5, 0)
   expect(w.db[DAYS_COPY]).toEqual({ folded: ['todo@2026-03-06'], opened: ['finished@2026-03-06', 'finished@2026-03-04'] })
+  await ui.unmount()
+})
+
+const searchInput = async (ui: Awaited<ReturnType<typeof start>>) => {
+  const found = (await ui.findAll({ type: 'Input' })).find(input => /^search-\d+$/.test(input.key ?? ''))
+  return { key: found?.key ?? '', value: found?.props.value }
+}
+const shownTitles = async (ui: Awaited<ReturnType<typeof start>>) => (await rows(ui)).map(row => row.props.title).reverse()
+
+test('typing in search keeps the field key and its drawn value fixed while the list filters on every keystroke', async ($, on) => {
+  const w = world(on)
+  seedThree(w)
+  const ui = await start($, w)
+  const first = await searchInput(ui)
+  const drawn: { key: string; value: unknown }[] = []
+  for (const text of ['o', 'on', 'one']) {
+    await ui.input({ key: first.key, text, kind: 'change' })
+    drawn.push(await searchInput(ui))
+  }
+  expect(drawn).toEqual([first, first, first])
+  expect(await shownTitles(ui)).toEqual(['alpha one'])
+  await ui.input({ key: first.key, text: 'one' })
+  expect(await searchInput(ui)).toEqual(first)
+  expect(await shownTitles(ui)).toEqual(['alpha one'])
+  await ui.unmount()
+})
+
+test('after typing, coming back from Settings or reopening the pane with /todo draws the search field with the full text, and clear search empties it under a new key', async ($, on) => {
+  const w = world(on)
+  seedThree(w)
+  const ui = await start($, w)
+  const first = await searchInput(ui)
+  await ui.input({ key: first.key, text: 'b', kind: 'change' })
+  await ui.input({ key: first.key, text: 'be', kind: 'change' })
+  await tap(ui, 'settings-icon', 1, 0, 3)
+  await tap(ui, 'settings-icon', 1, 0, 3)
+  const back = await searchInput(ui)
+  expect(back.value).toBe('be')
+  expect(back.key).not.toBe(first.key)
+  expect(await shownTitles(ui)).toEqual(['beta two'])
+
+  await ui.input({ key: back.key, text: 'bet', kind: 'change' })
+  await $.command.run({ command: 'todo', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } })
+  const reopened = await searchInput(ui)
+  expect(reopened.value).toBe('bet')
+  expect(await shownTitles(ui)).toEqual(['beta two'])
+
+  await tap(ui, 'search-clear', 1, 0, 3)
+  const cleared = await searchInput(ui)
+  expect(cleared.value).toBe('')
+  expect(cleared.key).not.toBe(reopened.key)
+  expect(await shownTitles(ui)).toEqual(['alpha one', 'beta two'])
+  await ui.unmount()
+})
+
+test('a filter on a status grouped by date draws its days open with the shown rows counted, skips days with no shown row, and leaves the stored folds alone', async ($, on) => {
+  const w = world(on)
+  await w.clock.set(noon(2026, 3, 20))
+  seedInOrder(w, [
+    { id: 'd-1', title: 'kickoff', description: '', status: 'finished', priority: 'high', type: 'bug', createdAt: noon(2026, 3, 6) },
+    { id: 'd-2', title: 'notes', description: '', status: 'finished', priority: 'low', type: 'feature', createdAt: noon(2026, 3, 6) },
+    { id: 'd-3', title: 'audit', description: '', status: 'finished', priority: 'low', type: 'feature', createdAt: noon(2026, 3, 4) },
+  ])
+  showPriorityCounts(w)
+  const ui = await start($, w)
+  expect(await listOrder(ui)).toEqual(['day-finished-2026-03-06', 'day-finished-2026-03-04'])
+  const before = w.files[ALPHA_FILE]?.text
+  await pressGroupChip(ui, 'finished', 'Bug')
+  expect(await listOrder(ui)).toEqual(['day-finished-2026-03-06', 'row-d-1'])
+  expect((await ui.find({ key: 'day-finished-2026-03-06' }))?.props.props).toMatchObject({ count: 1, isFolded: false })
+  await pressGroupChip(ui, 'finished', 'Bug')
+  await pressGroupChip(ui, 'finished', 'Low')
+  expect(await listOrder(ui)).toEqual(['day-finished-2026-03-06', 'row-d-2', 'day-finished-2026-03-04', 'row-d-3'])
+  await pressGroupChip(ui, 'finished', 'clear')
+  expect(await listOrder(ui)).toEqual(['day-finished-2026-03-06', 'day-finished-2026-03-04'])
+  expect(w.files[ALPHA_FILE]?.text).toBe(before)
+  expect(w.db[DAYS_COPY]).toBeUndefined()
   await ui.unmount()
 })

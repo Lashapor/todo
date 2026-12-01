@@ -2,17 +2,19 @@ import type { EngineInterface } from 'claude-code'
 
 import type { ChoiceField, CreateDraft, Task } from '../../types'
 
-import { statusesNow } from '../settings/store'
+import { showsPrioritiesNow, statusesNow } from '../settings/store'
 import {
   clearProjectError,
   closeMenu,
   CREATE_ERROR_KEY,
   entryKey,
   PANE,
+  readActiveFilters,
   readCreateDraft,
   readEntryRound,
   readNewType,
   readTasks,
+  setActiveFilter,
   setProjectError,
   updateCreateDraft,
   updateEntryRound,
@@ -22,11 +24,14 @@ import { isKnownStatus, TODO_STATUS } from '../statuses/list'
 import { singleLine } from '../util'
 import { forgetCreateFields } from './fields'
 import { isPriority, isTaskType } from './model'
+import { activeFilter, groupMembers, isFiltering, matchesFilter, NO_FILTER } from './group-filter'
 import { mutateProject } from './mutate'
+import { settleSearch } from './search'
 import { isTopLevel } from './subtasks'
 
 export async function openCreate($: EngineInterface, parentId?: string) {
   await closeMenu($)
+  await settleSearch($)
   const type = await readNewType($)
   const fresh: CreateDraft = { title: '', description: '', status: 'todo', priority: 'medium', type }
   await updateCreateDraft($, current => {
@@ -81,6 +86,10 @@ export async function createTask($: EngineInterface, patch: Partial<CreateDraft>
     ...(parent === undefined ? {} : { parentId: parent.id }),
   }
   await mutateProject($, data => ({ tasks: [task, ...data.tasks], collapsed: data.collapsed.filter(one => one !== status) }))
+  if (parent === undefined) {
+    const filter = activeFilter((await readActiveFilters($))[status], groupMembers(await readTasks($), await statusesNow($), status), await showsPrioritiesNow($))
+    if (isFiltering(filter) && !matchesFilter(task, filter)) await setActiveFilter($, status, NO_FILTER)
+  }
   await updateNewType($, () => form.type)
   await closeCreate($)
   await updateEntryRound($, round => round + 1)

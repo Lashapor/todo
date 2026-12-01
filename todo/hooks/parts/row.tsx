@@ -17,9 +17,11 @@ import {
   DONE_INK,
   DRAG_FILL,
   DRAG_THRESHOLD,
+  ID_ZONE,
   EDGE_INK,
   HOVER_FILL,
   ICON_PX,
+  LINK_INK,
   NEUTRAL_FILL,
   NOT_HOVERED,
   NOTES_MARK,
@@ -83,6 +85,8 @@ export const Row = (props: RowPart, surface: Surface) => {
     const message: DragMessage = { drag: props.id, phase, offset: round3(offset), trace, grip: round3(grip) }
     surface.post(message)
   }
+  const idStart = layout.padX + indentOf(props) + layout.lead + layout.gap
+  const isOnId = (x: number) => props.isLinked && props.idWidth > 0 && x >= idStart && x < idStart + props.idWidth
   const stateNow = (): PartState => surface.state ?? { hovered: NOT_HOVERED }
   const point = (at: string, event: ClientPointerEvent): TracePoint => ({ at, t: Date.now(), x: round3(across(event)), y: round3(down(event)), buttons: event.button ?? '' })
   const traced = (press: Press, at: string, event: ClientPointerEvent) =>
@@ -114,12 +118,14 @@ export const Row = (props: RowPart, surface: Surface) => {
       surface.setState({ ...state, hovered: NOT_HOVERED })
       return
     }
-    if (event.type === 'enter' || (isHoverMove(event) && state.hovered === NOT_HOVERED)) {
-      surface.setState({ ...state, hovered: 0 })
+    if (event.type === 'enter' || isHoverMove(event)) {
+      const zone = isOnId(across(event)) ? ID_ZONE : 0
+      if (event.type === 'enter' || state.hovered !== zone) surface.setState({ ...state, hovered: zone })
       return
     }
     if (!isLeftDown(event)) return
-    const target = targetAt(across(event), surface.columns, layout, indentOf(props), props.subtasks === null || props.isCompact ? 0 : SUBTASK_CHIP_WIDTH)
+    const zoneTarget = targetAt(across(event), surface.columns, layout, indentOf(props), props.subtasks === null || props.isCompact ? 0 : SUBTASK_CHIP_WIDTH)
+    const target: RowTarget = zoneTarget === 'toggle' && isOnId(across(event)) ? 'chat' : zoneTarget
     if (props.canDrag) {
       surface.setState({ ...state, press: { y: down(event), isDragging: false, target, trace: props.isTracing ? [point('down', event)] : [] } })
       postTarget('press', 0, down(event))
@@ -169,7 +175,12 @@ export const Row = (props: RowPart, surface: Surface) => {
       </Box>
       {props.idWidth > 0 && (
         <Box width={props.idWidth} flexShrink={0} flexDirection="row" alignItems="center">
-          <Text size={STEP_DOWN[props.titleSize]} dimColor tabular wrap="truncate-end">
+          <Text
+            size={STEP_DOWN[props.titleSize]}
+            tabular
+            wrap="truncate-end"
+            {...(props.isLinked ? { color: LINK_INK, ...(stateNow().hovered === ID_ZONE ? { underline: true } : {}), ...(isFaded ? { dimColor: true } : {}) } : { dimColor: true })}
+          >
             {props.taskId}
           </Text>
         </Box>

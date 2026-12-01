@@ -26,12 +26,14 @@ import { homeFolder } from './storage/paths'
 import { pollProjectData } from './storage/project-data'
 import { serially } from './storage/serially'
 import { settleAll } from './tasks/fields'
+import { settleSearch } from './tasks/search'
 import { showCollapsed, showDayFolds, showTasks } from './tasks/shown'
 import { sameJson } from './util'
 
 export const SYNC_MS = 2000
 
 export async function initialize($: EngineInterface, root: string) {
+  await settleSearch($)
   await updateSessionRoot($, () => root)
   const list = await ensureRegistry($, root)
   const storedSettings = await $.store.get('settings')
@@ -65,6 +67,7 @@ async function isPaneGone($: EngineInterface) {
 
 export async function markPaneClosed($: EngineInterface) {
   await settleInstructions($)
+  await settleSearch($)
   await settleAll($)
   await updatePaneClosed($, () => true)
   await updatePaneSeen($, () => false)
@@ -97,6 +100,7 @@ export async function refresh($: EngineInterface) {
 
 export async function settleFields($: EngineInterface) {
   await settleInstructions($)
+  await settleSearch($)
   return settleAll($)
 }
 

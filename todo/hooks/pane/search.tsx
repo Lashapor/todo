@@ -5,10 +5,10 @@ import { CREATE_HEIGHT, FIELD_RING, SEARCH_CLEAR_RIGHT, SEARCH_CLEAR_SIZE, SEARC
 import type { View } from '../view'
 
 export function searchOf($: EngineInterface, v: View) {
-  const { actionSize, Box, Input, isFloating, part, query, queryRound } = v
+  const { actionSize, Box, drawnQuery, Input, isFloating, part, query, queryRound } = v
 
   const searchInput = (
-    <Input key={`search-${queryRound}`} placeholder="Search" value={query} {...(isFloating ? { rows: 2 } : {})} onInput={text => setSearch($, text)} onSubmit={text => setSearch($, text)} />
+    <Input key={`search-${queryRound}`} placeholder="Search" value={drawnQuery} {...(isFloating ? { rows: 2 } : {})} onInput={text => setSearch($, text)} onSubmit={text => setSearch($, text)} />
   )
 
   const searchField = isFloating ? (

@@ -5,10 +5,11 @@ import type { ChatWhere, Task } from '../../types'
 import { updatePendingTaskDelete } from '../state'
 import { askTaskDelete, confirmTaskDelete, startEditing, toggleType } from '../tasks/actions'
 import { openCreate } from '../tasks/create'
+import { chatLinkOf, openTaskChat } from '../chat/link'
 import { toggleCalendar } from '../tasks/calendar'
 import { formatDate, meetingDayOf, TYPE_LABEL } from '../tasks/model'
 import { withSubtasks } from '../tasks/subtasks'
-import { CHAT_LABEL, CHIP_ICON_WIDTH, CREATE_HEIGHT, DANGER_EDGE, DATE_CHAR_WIDTH, DATE_PAD, DELETE_WIDTH, SOLID_PAD, SUBTASK_LABEL } from '../theme'
+import { CHAT_LABEL, CHIP_ICON_WIDTH, GO_CHAT_LABEL, GO_CHAT_PAD, CREATE_HEIGHT, DANGER_EDGE, DATE_CHAR_WIDTH, DATE_PAD, DELETE_WIDTH, SOLID_PAD, SUBTASK_LABEL } from '../theme'
 import { round2 } from '../util'
 import type { View } from '../view'
 
@@ -106,7 +107,17 @@ export function taskControlsOf($: EngineInterface, v: View) {
       isTerminal ? 8 : actionChipWidth(isIconOnly ? '' : TYPE_LABEL[task.type], 1),
     ) ?? <Button key={`type-${task.id}`} plain dimColor label={TYPE_LABEL[task.type]} onPress={() => toggleType($, task.id)} />
 
-  return { editControl, deleteControl, chatChip, taskDeleteConfirm, chatControl, subtaskControl, typeControl, dateControl, dateLabel, dateWidth }
+  const goChatControl = (task: Task, isIconOnly = false) =>
+    chatLinkOf(task.chat) === undefined
+      ? undefined
+      : (part(
+          `go-chat-${task.id}`,
+          { kind: 'action', action: 'openChat', value: task.id, label: GO_CHAT_LABEL, tone: 'neutral', size: actionSize, height: actionHeight, isCompact: isTerminal, isIconOnly },
+          isTerminal ? 1 : actionHeight,
+          isTerminal ? GO_CHAT_LABEL.length + 1 : round2(actionChipWidth(isIconOnly ? '' : GO_CHAT_LABEL, 1) + (isIconOnly ? 0 : GO_CHAT_PAD)),
+        ) ?? <Button key={`go-chat-${task.id}`} plain dimColor label={GO_CHAT_LABEL} onPress={() => openTaskChat($, task.id)} />)
+
+  return { goChatControl, editControl, deleteControl, chatChip, taskDeleteConfirm, chatControl, subtaskControl, typeControl, dateControl, dateLabel, dateWidth }
 }
 
 export type TaskControls = ReturnType<typeof taskControlsOf>

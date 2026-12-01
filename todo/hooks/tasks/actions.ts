@@ -1,18 +1,20 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { Priority, Status } from '../../types'
+import type { FilterKind, Priority, Status } from '../../types'
 
-import { statusesNow } from '../settings/store'
+import { showsPrioritiesNow, statusesNow } from '../settings/store'
 import {
   closeCalendar,
   closeMenu,
   PANE,
+  readActiveFilters,
   readCollapsed,
   readDayFolds,
   readMenu,
   readOpenIds,
   readPendingTaskDelete,
   readTasks,
+  setActiveFilter,
   updateEditingIds,
   updateOpenIds,
   updatePendingTaskDelete,
@@ -22,6 +24,7 @@ import {
 import { isDone, isKnownStatus, shownStatusOf } from '../statuses/list'
 import { toggleId } from '../util'
 import { isDayFolded, liveDayFolds, NO_DAY_FOLDS, tasksOnDay, toggledDayFolds } from './day-folds'
+import { activeFilter, effectiveFilter, groupMembers, isFiltering, matchesFilter, NO_FILTER, toggledFilter } from './group-filter'
 import { settleClosed, settleTask } from './fields'
 import { NEXT_TYPE } from './model'
 import { finishPatch, mutateProject, mutateTasks, patchTask, statusPatch } from './mutate'
@@ -67,6 +70,21 @@ export async function toggleGroup($: EngineInterface, status: Status) {
     ...data,
     collapsed: data.collapsed.includes(status) ? data.collapsed.filter(one => one !== status) : [...data.collapsed, status],
   }))
+}
+
+export async function toggleGroupFilter($: EngineInterface, status: Status, kind: FilterKind, value: string) {
+  const statuses = await statusesNow($)
+  const list = await readTasks($)
+  const members = groupMembers(list, statuses, status)
+  const next = effectiveFilter(toggledFilter(effectiveFilter((await readActiveFilters($))[status], members), kind, value), members)
+  await setActiveFilter($, status, next)
+  const shown = activeFilter(next, members, await showsPrioritiesNow($))
+  await closeTasks($, withSubtasks(list, members.filter(task => !matchesFilter(task, shown)).map(task => task.id)))
+  if (isFiltering(shown) && (await readCollapsed($)).includes(status)) await mutateProject($, data => ({ ...data, collapsed: data.collapsed.filter(one => one !== status) }))
+}
+
+export function clearGroupFilter($: EngineInterface, status: Status) {
+  return setActiveFilter($, status, NO_FILTER)
 }
 
 export async function toggleDay($: EngineInterface, status: Status, day: string) {

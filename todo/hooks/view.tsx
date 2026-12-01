@@ -20,6 +20,7 @@ import {
   readFieldDrafts,
   readExpandedIds,
   readFieldRound,
+  readGroupFilters,
   readInstructionDrafts,
   readMenu,
   readOpenIds,
@@ -33,11 +34,13 @@ import {
   readProjectErrors,
   readProjectForm,
   readProjects,
+  readSearchDrawn,
   readSearchRound,
   readSearchText,
   readSelectedIds,
   readSessionRoot,
   readSettings,
+  readShownFields,
   readShortcutIds,
   readTasks,
   readViewMode,
@@ -92,11 +95,13 @@ export async function readView($: EngineInterface, e: RenderInput<'Pane'>, eleme
   const selected = await readSelectedIds($)
   const currentMenu = await readMenu($)
   const folded = await readCollapsed($)
+  const groupFilters = await readGroupFilters($)
   const dayFolds = await readDayFolds($)
   const registry = await readProjects($)
   const activeProjectId = await readActiveId($)
   const draft = await readDraftProject($)
   const active = registry.find(entry => entry.id === activeProjectId) ?? (draft?.id === activeProjectId ? draft : undefined) ?? registry[0]
+  const filters = groupFilters[activeProjectId] ?? {}
   const root = await readSessionRoot($)
   const pane = await readViewMode($)
   const sizes = settingsFrom(await readSettings($))
@@ -116,6 +121,7 @@ export async function readView($: EngineInterface, e: RenderInput<'Pane'>, eleme
   const statusPerRow = Math.ceil(statuses.length / statusChoiceRows)
   const statusChoicesWidth = round2(statusPerRow === statuses.length ? Math.max(CHOICES_WIDTH, Math.min(choicesRoom, statuses.length * statusSegment)) : statusPerRow * statusSegment)
   const drafts = await readPathDrafts($)
+  const shownFields = await readShownFields($)
   const form = await readCreateDraft($)
   const pending = await readPendingDelete($)
   const errors = await readProjectErrors($)
@@ -129,6 +135,7 @@ export async function readView($: EngineInterface, e: RenderInput<'Pane'>, eleme
   const infoOpen = await readOpenInfoIds($)
   const query = await readSearchText($)
   const queryRound = await readSearchRound($)
+  const drawnQuery = await readSearchDrawn($)
   const isSearching = query.trim() !== ''
   const isTerminal = e.surface === 'terminal'
   const isFloating = e.surface === 'desktop' && hasClients
@@ -210,7 +217,7 @@ export async function readView($: EngineInterface, e: RenderInput<'Pane'>, eleme
     )
   }
 
-  return { e, part, hasClients, Box, Text, Button, Input, Link, round, pathRound, list, open, editing, selected, currentMenu, folded, dayFolds, registry, draft, active, pane, sizes, statuses, datedStatuses, calendar, today, shownOf, statusRemoving, groupLabelWidth, statusMenuWidth, statusChoiceRows, statusPerRow, statusChoicesWidth, drafts, form, pending, shortcuts, fieldDrafts, instructionDrafts, infoOpen, pendingDeleteTasks, newProject, sectionsOpen, projectsOpen, query, queryRound, isSearching, isTerminal, isFloating, canReadNotes, canDrag, isTracing, projectKey, idOf, idWidth, actionSize, actionHeight, actionChipWidth, descriptionCap, descriptionRows, projectName, total, isSelecting, selectedTasks, visibleIds, isAllSelected, columnFlow, inPaintOrder, close, stopEditing, sendHere, sendNew, expanded, visibleSubtasks, isExpanded, subtaskCount, entryHint, fieldRows, errorLine }
+  return { e, part, hasClients, Box, Text, Button, Input, Link, round, pathRound, list, open, editing, selected, currentMenu, folded, filters, dayFolds, registry, draft, active, pane, sizes, statuses, datedStatuses, calendar, today, shownOf, statusRemoving, groupLabelWidth, statusMenuWidth, statusChoiceRows, statusPerRow, statusChoicesWidth, drafts, shownFields, form, pending, shortcuts, fieldDrafts, instructionDrafts, infoOpen, pendingDeleteTasks, newProject, sectionsOpen, projectsOpen, query, queryRound, drawnQuery, isSearching, isTerminal, isFloating, canReadNotes, canDrag, isTracing, projectKey, idOf, idWidth, actionSize, actionHeight, actionChipWidth, descriptionCap, descriptionRows, projectName, total, isSelecting, selectedTasks, visibleIds, isAllSelected, columnFlow, inPaintOrder, close, stopEditing, sendHere, sendNew, expanded, visibleSubtasks, isExpanded, subtaskCount, entryHint, fieldRows, errorLine }
 }
 
 export type View = Awaited<ReturnType<typeof readView>>

@@ -7,6 +7,8 @@ import {
   AT,
   callTool,
   CHIP_X,
+  CHAT_A,
+  chatOf,
   click,
   dateChipOf,
   fileOf,
@@ -411,5 +413,31 @@ test('a version 5 file without day fold lists loads unchanged, Done days start f
   await tap(ui, 'day-finished-2026-03-04', 5, 0)
   expect((JSON.parse(w.files[ALPHA_FILE]?.text ?? '{}') as { openedDays?: string[] }).openedDays).toEqual(['finished@2026-03-04'])
   expect(fileOf(w).tasks.map(task => task.id)).toEqual(['f-2', 'f-1'])
+  await ui.unmount()
+})
+
+test('a chat link survives a load, a change to another task and a save, in the file and the store copy, and a malformed one loads as an unlinked task', async ($, on) => {
+  const w = world(on)
+  w.db.projects = [{ id: 'p-web', name: 'Website', root: '/work/alpha', file: ALPHA_FILE, key: 'web' }]
+  const link = { session: CHAT_A, cli: 'cli-session-1', at: 1764000000000 }
+  w.writeFile(ALPHA_FILE, {
+    version: 5,
+    project: { id: 'p-web', name: 'Website', root: '/work/alpha', key: 'web' },
+    nextNumber: 4,
+    tasks: [
+      { id: 'l-1', title: 'linked', description: '', status: 'todo', priority: 'high', type: 'feature', createdAt: 3, number: 1, chat: link },
+      { id: 'l-2', title: 'bad link', description: '', status: 'todo', priority: 'low', type: 'feature', createdAt: 2, number: 2, chat: { session: 'local_bad id', at: 1 } },
+      { id: 'l-3', title: 'plain', description: '', status: 'todo', priority: 'low', type: 'feature', createdAt: 1, number: 3 },
+    ],
+    collapsed: [],
+  })
+  const ui = await start($, w)
+  expect(((await ui.find({ key: 'row-l-1' }))?.props.props as { isLinked: boolean }).isLinked).toBe(true)
+  expect(((await ui.find({ key: 'row-l-2' }))?.props.props as { isLinked: boolean }).isLinked).toBe(false)
+  await click(ui, 'l-3', AT.done)
+  expect(chatOf(w, 'l-1')).toEqual(link)
+  expect(chatOf(w, 'l-2')).toEqual({ session: 'local_bad id', at: 1 })
+  expect((w.db['project:/work/alpha'] as { id: string; chat?: unknown }[]).find(task => task.id === 'l-1')?.chat).toEqual(link)
+  expect(fileOf(w).tasks.map(task => task.id)).toEqual(['l-3', 'l-1', 'l-2'])
   await ui.unmount()
 })

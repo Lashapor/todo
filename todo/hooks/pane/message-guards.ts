@@ -3,6 +3,7 @@ import type {
   CalendarDayMessage,
   CalendarStepMessage,
   DayFoldMessage,
+  GroupFilterMessage,
   ChatMessage,
   ChoiceField,
   DragMessage,
@@ -19,7 +20,7 @@ import { isSettingField, isStep } from '../settings/model'
 import { isStatus } from '../statuses/list'
 import { isObject } from '../util'
 
-const ROW_TARGETS: readonly RowTarget[] = ['done', 'select', 'toggle', 'priority', 'status', 'subtasks']
+const ROW_TARGETS: readonly RowTarget[] = ['done', 'select', 'toggle', 'priority', 'status', 'subtasks', 'chat']
 
 export const isRowMessage = (value: unknown): value is RowMessage =>
   isObject(value) && typeof value.id === 'string' && ROW_TARGETS.includes(value.target as RowTarget)
@@ -58,7 +59,7 @@ export const isPickMessage = (value: unknown): value is PickMessage =>
 export const isSegmentMessage = (value: unknown): value is SegmentMessage => isObject(value) && isSettingField(value.setting) && isStep(value.step)
 
 export const isActionMessage = (value: unknown): value is ActionMessage =>
-  isObject(value) && typeof value.value === 'string' && (value.action === 'delete' || value.action === 'remove' || value.action === 'edit' || value.action === 'deleteSelected' || value.action === 'clearSearch' || value.action === 'addSubtask' || value.action === 'toggleIds' || value.action === 'instructionInfo' || value.action === 'resetInstruction' || value.action === 'chatPlace' || value.action === 'groupByDate' || value.action === 'groupAllByDate')
+  isObject(value) && typeof value.value === 'string' && (value.action === 'delete' || value.action === 'remove' || value.action === 'edit' || value.action === 'deleteSelected' || value.action === 'clearSearch' || value.action === 'addSubtask' || value.action === 'toggleIds' || value.action === 'instructionInfo' || value.action === 'resetInstruction' || value.action === 'chatPlace' || value.action === 'groupByDate' || value.action === 'groupAllByDate' || value.action === 'togglePriorities' || value.action === 'openChat')
 
 export const isCalendarStepMessage = (value: unknown): value is CalendarStepMessage =>
   isObject(value) && typeof value.calendar === 'string' && (value.step === 'toggle' || value.step === 'previous' || value.step === 'next')
@@ -66,5 +67,8 @@ export const isCalendarStepMessage = (value: unknown): value is CalendarStepMess
 export const isCalendarDayMessage = (value: unknown): value is CalendarDayMessage => isObject(value) && typeof value.calendar === 'string' && typeof value.day === 'string'
 
 export const isDayFoldMessage = (value: unknown): value is DayFoldMessage => isObject(value) && typeof value.dayFold === 'string' && typeof value.day === 'string'
+
+export const isGroupFilterMessage = (value: unknown): value is GroupFilterMessage =>
+  isObject(value) && typeof value.groupFilter === 'string' && typeof value.value === 'string' && (value.kind === 'type' || value.kind === 'priority' || value.kind === 'clear')
 
 export const isNotesMessage = (value: unknown): value is NotesMessage => isObject(value) && typeof value.edit === 'string'

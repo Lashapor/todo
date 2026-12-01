@@ -7,6 +7,7 @@ import {
   CHIP_X,
   click,
   DEFAULT_LIST,
+  drawnInput,
   fieldKey,
   groupKeys,
   groupOf,
@@ -24,6 +25,7 @@ import {
   STATUS_INDEX,
   storedStatuses,
   tap,
+  typeSteps,
   withStatuses,
   world,
 } from './helpers'
@@ -186,5 +188,28 @@ test('a status added by another session reaches the tools at once and the pane a
   expect((await groupOf(ui, 'qa'))?.label).toBe('QA')
   await click(ui, 'a-1', AT.status)
   expect(((await menuOf(ui, 'a-1', 'status'))?.props.props as { options: { value: string }[] }).options.map(one => one.value)).toEqual(['todo', 'ongoing', 'review', 'qa', 'finished'])
+  await ui.unmount()
+})
+
+test('typing fast in a status name keeps its key and drawn value while the typed text is what Save stores, and Add status is empty again after adding', async ($, on) => {
+  const w = world(on)
+  const ui = await start($, w)
+  await openSettings(ui)
+  const before = await drawnInput(ui, /^status-name-review-\d+$/)
+  expect(before.value).toBe('Review')
+  expect(await typeSteps(ui, /^status-name-review-\d+$/, ['Re', 'Rev', 'Revi'])).toEqual([before, before, before])
+  await pressChip(ui, 'status-save-review')
+  expect(storedStatuses(w)[2]?.[1]).toBe('Revi')
+  const renamed = await drawnInput(ui, /^status-name-review-\d+$/)
+  expect(renamed.value).toBe('Revi')
+  expect(renamed.key).not.toBe(before.key)
+
+  const empty = await drawnInput(ui, /^status-name-new-\d+$/)
+  expect(await typeSteps(ui, /^status-name-new-\d+$/, ['Q', 'QA', 'QA c'])).toEqual([empty, empty, empty])
+  await pressChip(ui, 'status-add')
+  expect(storedStatuses(w).map(one => one[1])).toContain('QA c')
+  const after = await drawnInput(ui, /^status-name-new-\d+$/)
+  expect(after.value).toBe('')
+  expect(after.key).not.toBe(empty.key)
   await ui.unmount()
 })

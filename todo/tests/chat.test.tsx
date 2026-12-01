@@ -3,10 +3,10 @@ import { expect, test } from 'claude-code/testing'
 import type { StatusDef, Task } from '../types'
 
 import { sectionContext } from '../hooks/chat/section'
-import { CHAT_TITLE_LIMIT, chatTitleOf, projectKeyOfCode, promptFor } from '../hooks/chat/text'
+import { CHAT_TITLE_LIMIT, chatNameOf, chatTitleOf, defaultInstruction, projectKeyOfCode, promptFor } from '../hooks/chat/text'
 import { DEFAULT_STATUSES } from '../hooks/statuses/list'
 
-import { ALPHA_FILE, AT, click, HOME, openSettings, otherSession, familySeed, newTask, pressChip, rowOf, RULE_START, sentText, setDescription, start, svgsIn, tap, world } from './helpers'
+import { ALPHA_FILE, AT, CHAT_A, CHAT_B, chatOf, click, HOME, seedInOrder, openSettings, otherSession, familySeed, newTask, pressChip, rowOf, RULE_START, sentText, setDescription, start, svgsIn, tap, world } from './helpers'
 import type { DrawnNode } from './helpers'
 
 test('the right checkbox selects; selected tasks go to this chat or a new chat, never sent', async ($, on) => {
@@ -52,7 +52,7 @@ test('the task type is part of the text sent to a chat', async ($, on) => {
   const ui = await start($, w)
   await click(ui, 't-1', AT.title)
   await tap(ui, 'send-here-t-1', 1, 0, 8)
-  expect(w.filled[0]).toBe('Task: alpha-2 crash on save\nType: Bug | Priority: High | Status: In Progress\n\nBEFORE ANYTHING ELSE, set alpha-2 to "In Progress" with todo_update, then do the work. When the work is finished and waiting for my check, set it to "Review". Never set it to "Done" unless I say it is done.')
+  expect(w.filled[0]).toBe('Task: alpha-2 crash on save\nType: Bug | Priority: High | Status: In Progress\n\nBEFORE ANYTHING ELSE, set alpha-2 to "In Progress" with todo_update, then do the work. When the work is finished and waiting for my check, set it to "Review". Never set it to "Done" unless I say it is done. Also name this chat "alpha-2 - crash on save".')
 
   await click(ui, 't-1', AT.select)
   await click(ui, 't-2', AT.select)
@@ -110,7 +110,7 @@ test('chat text for a parent lists its subtasks with type, priority and status',
   const ui = await start($, w)
   await click(ui, 'p-1', AT.title)
   await tap(ui, 'send-here-p-1', 1, 0, 8)
-  expect(w.filled[0]).toBe('Task: alpha-3 parent one\nType: Feature | Priority: High | Status: ToDo\nSubtasks:\n   - alpha-3.1 child beta [Feature, Medium, ToDo]\n   - alpha-3.2 child alpha [Bug, Low, Done]\n\nBEFORE ANYTHING ELSE, set alpha-3 to "In Progress" with todo_update, then do the work. When the work is finished and waiting for my check, set it to "Review". Never set it to "Done" unless I say it is done.')
+  expect(w.filled[0]).toBe('Task: alpha-3 parent one\nType: Feature | Priority: High | Status: ToDo\nSubtasks:\n   - alpha-3.1 child beta [Feature, Medium, ToDo]\n   - alpha-3.2 child alpha [Bug, Low, Done]\n\nBEFORE ANYTHING ELSE, set alpha-3 to "In Progress" with todo_update, then do the work. When the work is finished and waiting for my check, set it to "Review". Never set it to "Done" unless I say it is done. Also name this chat "alpha-3 - parent one".')
   await click(ui, 'p-1', AT.select)
   await click(ui, 'p-2', AT.select)
   await ui.press({ key: 'bulk-here' }).catch(async () => tap(ui, 'bulk-here', 1, 0, 8))
@@ -120,7 +120,7 @@ test('chat text for a parent lists its subtasks with type, priority and status',
 
 test('chat text for one task ends with the status rule: In Progress before anything else, Review when finished, never Done', async ($, on) => {
   const one = await sentText($, on, undefined, ['c-1'])
-  expect(one).toBe('Task: alpha-1 one\nType: Feature | Priority: Low | Status: ToDo\n\ndetails\n\nBEFORE ANYTHING ELSE, set alpha-1 to "In Progress" with todo_update, then do the work. When the work is finished and waiting for my check, set it to "Review". Never set it to "Done" unless I say it is done.')
+  expect(one).toBe('Task: alpha-1 one\nType: Feature | Priority: Low | Status: ToDo\n\ndetails\n\nBEFORE ANYTHING ELSE, set alpha-1 to "In Progress" with todo_update, then do the work. When the work is finished and waiting for my check, set it to "Review". Never set it to "Done" unless I say it is done. Also name this chat "alpha-1 - one".')
   expect(one.indexOf(RULE_START)).toBeLessThan(one.indexOf('then do the work'))
   expect(one.indexOf('then do the work')).toBeLessThan(one.indexOf('"Review"'))
   expect(one.indexOf('"Review"')).toBeLessThan(one.indexOf('"Done"'))
@@ -128,28 +128,28 @@ test('chat text for one task ends with the status rule: In Progress before anyth
 
 test('chat text for several tasks ends with one status rule naming every task', async ($, on) => {
   const many = await sentText($, on, undefined, ['c-1', 'c-2'])
-  expect(many.split('\n').pop()).toBe('BEFORE ANYTHING ELSE, set alpha-2, alpha-1 to "In Progress" with todo_update, then do the work. When the work on a task is finished and waiting for my check, set it to "Review". Never set a task to "Done" unless I say that task is done.')
+  expect(many.split('\n').pop()).toBe('BEFORE ANYTHING ELSE, set alpha-2, alpha-1 to "In Progress" with todo_update, then do the work. When the work on a task is finished and waiting for my check, set it to "Review". Never set a task to "Done" unless I say that task is done. Also name this chat "alpha-2-alpha-1".')
   expect(many.split(RULE_START).length).toBe(2)
 })
 
 test('the status rule uses the current names', async ($, on) => {
   const renamed = await sentText($, on, [{ id: 'todo', name: 'Open', color: 'blue' }, { id: 'ongoing', name: 'Doing', color: 'yellow' }, { id: 'review', name: 'Check', color: 'purple' }, { id: 'finished', name: 'Shipped', color: 'green' }], ['c-1'])
-  expect(renamed.split('\n').pop()).toBe('BEFORE ANYTHING ELSE, set alpha-1 to "Doing" with todo_update, then do the work. When the work is finished and waiting for my check, set it to "Check". Never set it to "Shipped" unless I say it is done.')
+  expect(renamed.split('\n').pop()).toBe('BEFORE ANYTHING ELSE, set alpha-1 to "Doing" with todo_update, then do the work. When the work is finished and waiting for my check, set it to "Check". Never set it to "Shipped" unless I say it is done. Also name this chat "alpha-1 - one".')
 })
 
 test('the status rule leaves out the Review part when Review was removed', async ($, on) => {
   const text = await sentText($, on, [{ id: 'todo', name: 'ToDo', color: 'blue' }, { id: 'ongoing', name: 'In Progress', color: 'yellow' }, { id: 'finished', name: 'Done', color: 'green' }], ['c-1'])
-  expect(text.split('\n').pop()).toBe('BEFORE ANYTHING ELSE, set alpha-1 to "In Progress" with todo_update, then do the work. Never set it to "Done" unless I say it is done.')
+  expect(text.split('\n').pop()).toBe('BEFORE ANYTHING ELSE, set alpha-1 to "In Progress" with todo_update, then do the work. Never set it to "Done" unless I say it is done. Also name this chat "alpha-1 - one".')
 })
 
 test('the status rule leaves out the In Progress part when it was removed', async ($, on) => {
   const text = await sentText($, on, [{ id: 'todo', name: 'ToDo', color: 'blue' }, { id: 'review', name: 'Review', color: 'purple' }, { id: 'finished', name: 'Done', color: 'green' }], ['c-1'])
-  expect(text.split('\n').pop()).toBe('When the work on alpha-1 is finished and waiting for my check, set it to "Review" with todo_update. Never set it to "Done" unless I say it is done.')
+  expect(text.split('\n').pop()).toBe('When the work on alpha-1 is finished and waiting for my check, set it to "Review" with todo_update. Never set it to "Done" unless I say it is done. Also name this chat "alpha-1 - one".')
 })
 
-test('there is no status rule when In Progress and Review are both gone', async ($, on) => {
+test('with In Progress and Review both gone the rule is only the chat name', async ($, on) => {
   const text = await sentText($, on, [{ id: 'todo', name: 'ToDo', color: 'blue' }, { id: 'finished', name: 'Done', color: 'green' }], ['c-1'])
-  expect(text).toBe('Task: alpha-1 one\nType: Feature | Priority: Low | Status: ToDo\n\ndetails')
+  expect(text).toBe('Task: alpha-1 one\nType: Feature | Priority: Low | Status: ToDo\n\ndetails\n\nAlso name this chat "alpha-1 - one".')
 })
 
 const sentTasks = [
@@ -160,11 +160,11 @@ const sentTasks = [
 
 test('the chat title is read back from the text the pane sends: one task, several tasks, a subtask', () => {
   const [landing, crash, hero] = sentTasks
-  expect(chatTitleOf(promptFor([landing], 'Alpha', true, sentTasks, 'alpha'))).toBe('alpha-17-Landing page')
-  expect(chatTitleOf(promptFor([landing, crash], 'Alpha', true, sentTasks, 'alpha'))).toBe('alpha-17,alpha-18')
-  expect(chatTitleOf(promptFor([hero], 'Alpha', true, sentTasks, 'alpha'))).toBe('alpha-17.1-Hero copy')
-  expect(chatTitleOf(promptFor([hero, crash], 'Alpha', false, sentTasks, 'alpha'))).toBe('alpha-17.1,alpha-18')
-  expect(chatTitleOf(`  <pasted_content id="p1">\n${promptFor([crash], 'Alpha', true, sentTasks, 'alpha')}</pasted_content>`)).toBe('alpha-18-Fix crash')
+  expect(chatTitleOf(promptFor([landing], 'Alpha', true, sentTasks, 'alpha'))).toBe('alpha-17 - Landing page')
+  expect(chatTitleOf(promptFor([landing, crash], 'Alpha', true, sentTasks, 'alpha'))).toBe('alpha-17-alpha-18')
+  expect(chatTitleOf(promptFor([hero], 'Alpha', true, sentTasks, 'alpha'))).toBe('alpha-17.1 - Hero copy')
+  expect(chatTitleOf(promptFor([hero, crash], 'Alpha', false, sentTasks, 'alpha'))).toBe('alpha-17.1-alpha-18')
+  expect(chatTitleOf(`  <pasted_content id="p1">\n${promptFor([crash], 'Alpha', true, sentTasks, 'alpha')}</pasted_content>`)).toBe('alpha-18 - Fix crash')
 })
 
 test('a chat title is never read from text that only contains a task, and a long one is cut with three dots', () => {
@@ -177,7 +177,7 @@ test('a chat title is never read from text that only contains a task, and a long
   const long = chatTitleOf(promptFor([{ ...landing, title: 'w'.repeat(200) }], 'Alpha', true, sentTasks, 'alpha')) ?? ''
   expect(long.length).toBe(CHAT_TITLE_LIMIT)
   expect(long.endsWith('...')).toBe(true)
-  expect(long.startsWith('alpha-17-www')).toBe(true)
+  expect(long.startsWith('alpha-17 - www')).toBe(true)
 })
 
 test('the first prompt of a chat that starts with task text names the chat; later prompts and other prompts do not', async ($, on) => {
@@ -185,8 +185,8 @@ test('the first prompt of a chat that starts with task text names the chat; late
   on('session.turns', () => ({ value: turns }))
   on('classic.UserPromptSubmit', () => ({}))
   const sent = promptFor([sentTasks[0], sentTasks[1]], 'Alpha', true, sentTasks, 'alpha')
-  expect((await $.classic.UserPromptSubmit({ prompt: sent })).sessionTitle).toBe('alpha-17,alpha-18')
-  expect((await $.classic.UserPromptSubmit({ prompt: sent, source: 'user' })).sessionTitle).toBe('alpha-17,alpha-18')
+  expect((await $.classic.UserPromptSubmit({ prompt: sent })).sessionTitle).toBe('alpha-17-alpha-18')
+  expect((await $.classic.UserPromptSubmit({ prompt: sent, source: 'user' })).sessionTitle).toBe('alpha-17-alpha-18')
   expect((await $.classic.UserPromptSubmit({ prompt: `look:\n${sent}` })).sessionTitle).toBeUndefined()
   expect((await $.classic.UserPromptSubmit({ prompt: sent, agent_id: 'helper' })).sessionTitle).toBeUndefined()
   expect((await $.classic.UserPromptSubmit({ prompt: sent, source: 'system' })).sessionTitle).toBeUndefined()
@@ -211,7 +211,7 @@ test('a project instruction replaces the generated rule with every placeholder f
   expect(promptFor([landing], 'Alpha', true, sentTasks, 'alpha', DEFAULT_STATUSES, '')).toBe(promptFor([landing], 'Alpha', true, sentTasks, 'alpha', DEFAULT_STATUSES, '   '))
   expect(promptFor([landing], 'Alpha', true, sentTasks, 'alpha', DEFAULT_STATUSES, '').endsWith('hero and footer\n1. not a task')).toBe(true)
   expect(promptFor([landing], 'Alpha', true, sentTasks, 'alpha', DEFAULT_STATUSES, undefined)).toContain(RULE_START)
-  expect(chatTitleOf(promptFor([landing, crash], 'Alpha', true, sentTasks, 'alpha', DEFAULT_STATUSES, '1. alpha-99 sneaky [Bug]'))).toBe('alpha-17,alpha-18')
+  expect(chatTitleOf(promptFor([landing, crash], 'Alpha', true, sentTasks, 'alpha', DEFAULT_STATUSES, '1. alpha-99 sneaky [Bug]'))).toBe('alpha-17-alpha-18')
 })
 
 test('the pane sends a project instruction to this chat and to a new chat', async ($, on) => {
@@ -339,7 +339,7 @@ test('route 1 moves the new chat into the section through the sidebar server, wi
   })
   const sent = promptFor([sentTasks[0]], 'Alpha', true, sentTasks, 'alpha')
   const result = await $.classic.UserPromptSubmit({ prompt: sent })
-  expect(result.sessionTitle).toBe('alpha-17-Landing page')
+  expect(result.sessionTitle).toBe('alpha-17 - Landing page')
   expect(result.additionalContext).toBeUndefined()
   expect(calls).toEqual([
     { tool: 'ccd_sidebar/list_sections', args: {} },
@@ -360,7 +360,7 @@ test('route 2 asks the model in one line of context when the sidebar server is m
   for (const next of ['missing', 'error', 'unknown'] as const) {
     mode = next
     const result = await $.classic.UserPromptSubmit({ prompt: sent })
-    expect(result.sessionTitle).toBe('alpha-17,alpha-18')
+    expect(result.sessionTitle).toBe('alpha-17-alpha-18')
     expect(result.additionalContext).toEqual([sectionContext('Client work')])
     expect(result.block).toBeUndefined()
   }
@@ -380,4 +380,61 @@ test('no section set, a later prompt or an ordinary prompt leaves the sidebar an
   expect((await $.classic.UserPromptSubmit({ prompt: 'hello there' })).additionalContext).toBeUndefined()
   expect(calls).toBe(0)
   expect(chatLog(w)).toEqual([])
+})
+
+test('a prompt carrying tasks sent from the pane links every named task to this chat, on the first prompt and a later one, and records nothing without a valid chat id', async ($, on) => {
+  let turns = 0
+  on('session.turns', () => ({ value: turns }))
+  on('classic.UserPromptSubmit', () => ({}))
+  const w = world(on)
+  seedInOrder(w, [
+    { id: 'c-1', title: 'one', description: '', status: 'todo', priority: 'low', createdAt: 1, number: 1 },
+    { id: 'c-2', title: 'two', description: '', status: 'todo', priority: 'low', createdAt: 2, number: 2 },
+    { id: 'c-3', title: 'three', description: '', status: 'todo', priority: 'low', createdAt: 3, number: 3 },
+  ])
+  const ui = await start($, w)
+  const all = w.fileTasks() as unknown as Task[]
+  const sentFor = (ids: string[]) => promptFor(all.filter(task => ids.includes(task.id)), 'alpha', true, all, 'alpha')
+  w.place.hostSession = CHAT_A
+  await $.classic.UserPromptSubmit({ prompt: sentFor(['c-1', 'c-2']) })
+  expect(chatOf(w, 'c-1')?.session).toBe(CHAT_A)
+  expect(chatOf(w, 'c-2')?.session).toBe(CHAT_A)
+  expect(chatOf(w, 'c-3')).toBeUndefined()
+  expect(typeof chatOf(w, 'c-1')?.at).toBe('number')
+
+  turns = 3
+  w.place.hostSession = CHAT_B
+  await $.classic.UserPromptSubmit({ prompt: `\n${sentFor(['c-2'])}`, source: 'user' })
+  expect(chatOf(w, 'c-2')?.session).toBe(CHAT_B)
+  expect(chatOf(w, 'c-1')?.session).toBe(CHAT_A)
+  await $.classic.UserPromptSubmit({ prompt: sentFor(['c-3']), agent_id: 'helper' })
+  expect(chatOf(w, 'c-3')).toBeUndefined()
+
+  const before = w.files[ALPHA_FILE]?.text
+  w.place.hostSession = undefined
+  await $.classic.UserPromptSubmit({ prompt: sentFor(['c-3']) })
+  w.place.hostSession = 'local_not a valid id'
+  await $.classic.UserPromptSubmit({ prompt: sentFor(['c-3']) })
+  w.place.hostFails = true
+  expect(await $.classic.UserPromptSubmit({ prompt: sentFor(['c-3']) })).toBeDefined()
+  expect(w.files[ALPHA_FILE]?.text).toBe(before)
+  await ui.unmount()
+})
+
+test('the chat name is the code and title for one task, the codes joined by - for several, cut to the title limit, and the same name the default rule and {chatName} give', () => {
+  const [landing, crash, hero] = sentTasks
+  expect(chatNameOf(['web-17'], 'Fix the footer links')).toBe('web-17 - Fix the footer links')
+  expect(chatNameOf(['web-17', 'web-18', 'web-19'])).toBe('web-17-web-18-web-19')
+  expect(chatNameOf(['web-3.1'], 'Hero copy')).toBe('web-3.1 - Hero copy')
+  expect(chatNameOf(['web-3.1', 'web-4'])).toBe('web-3.1-web-4')
+  const long = chatNameOf(['web-17'], 'w'.repeat(200))
+  expect(long.length).toBe(CHAT_TITLE_LIMIT)
+  expect(long.endsWith('...')).toBe(true)
+  expect(chatNameOf(Array.from({ length: 20 }, (_, index) => `web-${index + 1}`)).length).toBe(CHAT_TITLE_LIMIT)
+  expect(promptFor([hero], 'Alpha', true, sentTasks, 'alpha').endsWith('Also name this chat "alpha-17.1 - Hero copy".')).toBe(true)
+  expect(defaultInstruction().endsWith(' Also name this chat "{chatName}".')).toBe(true)
+  const named = promptFor([landing, crash], 'Alpha', true, sentTasks, 'alpha', DEFAULT_STATUSES, 'Call it {chatName}; keep {unknown}.')
+  expect(named.endsWith('\n\nCall it alpha-17-alpha-18; keep {unknown}.')).toBe(true)
+  expect(promptFor([landing], 'Alpha', true, sentTasks, 'alpha', DEFAULT_STATUSES, 'Call it {chatName}.').endsWith('\n\nCall it alpha-17 - Landing page.')).toBe(true)
+  expect(chatTitleOf(promptFor([landing], 'Alpha', true, sentTasks, 'alpha'))).toBe(chatNameOf(['alpha-17'], 'Landing page'))
 })

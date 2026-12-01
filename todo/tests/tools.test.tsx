@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { toolReply } from '../hooks/tools/shared'
 
-import { callTool, failText, groupTitles, HOME, rawTool, rowOf, start, toolWorld, world } from './helpers'
+import { callTool, CHAT_A, CHAT_B, chatOf, failText, groupTitles, HOME, rawTool, rowOf, start, toolWorld, world } from './helpers'
 
 test('todo_projects lists every project, which one is shown, and its file', async ($, on) => {
   const { ui } = await toolWorld($, on)
@@ -229,5 +229,32 @@ test('every tool answers a deny or a result that is JSON text, never a plain obj
   expect(denied).toBeGreaterThanOrEqual(12)
   expect(await toolReply(Promise.reject(new Error('broken')))).toEqual({ deny: 'The ToDo tool failed: broken.' })
   expect(await toolReply(Promise.resolve({ result: { a: 1 } }))).toEqual({ result: '{\n  "a": 1\n}' })
+  await ui.unmount()
+})
+
+test('todo_update links a task to this chat when it has none or moves to In Progress, leaves the link on other changes, uses the project the tool resolved, and never fails without a chat id', async ($, on) => {
+  const { w, ui } = await toolWorld($, on)
+  w.place.hostSession = CHAT_A
+  expect((await callTool($, 'todo_update', { taskId: 't-1', title: 'existing renamed' })).result).toBeDefined()
+  expect(chatOf(w, 't-1')?.session).toBe(CHAT_A)
+  w.place.hostSession = CHAT_B
+  await callTool($, 'todo_update', { taskId: 't-1', priority: 'low' })
+  expect(chatOf(w, 't-1')?.session).toBe(CHAT_A)
+  await callTool($, 'todo_update', { taskId: 't-1', status: 'In Progress' })
+  expect(chatOf(w, 't-1')?.session).toBe(CHAT_B)
+  await callTool($, 'todo_update', { taskId: 't-2', description: 'more' })
+  expect(chatOf(w, 't-2')?.session).toBe(CHAT_B)
+  await callTool($, 'todo_update', { taskId: 't-2', status: 'In Progress', title: 'busy again' })
+  expect(chatOf(w, 't-2')?.session).toBe(CHAT_B)
+
+  await callTool($, 'todo_update', { project: 'mobile-app', taskId: 'mobileap-1', title: 'mobile renamed' })
+  expect(chatOf(w, 'h-1', `${HOME}/ToDo/mobile-app.json`)?.session ?? (w.db['project:/work/mobile-app'] as { chat?: { session: string } }[])[0]?.chat?.session).toBe(CHAT_B)
+
+  w.place.hostFails = true
+  expect((await callTool($, 'todo_update', { taskId: 't-1', title: 'still works' })).result).toMatchObject({ task: { title: 'still works' } })
+  w.place.hostFails = false
+  w.place.hostSession = undefined
+  expect((await callTool($, 'todo_update', { taskId: 't-1', status: 'review' })).result).toMatchObject({ task: { status: 'review' } })
+  expect(chatOf(w, 't-1')?.session).toBe(CHAT_B)
   await ui.unmount()
 })

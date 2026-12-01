@@ -21,14 +21,17 @@ import {
   groupKeys,
   groupOf,
   groupTitles,
+  headerOf,
   HOME,
   lineTop,
   listOrder,
   menuOf,
   noon,
   openDays,
+  pressGroupChip,
   poll,
   rowOf,
+  rows,
   seedInOrder,
   start,
   tap,
@@ -577,5 +580,38 @@ test('a folded day counts as its date line only in the drop layout, and a task f
   expect(moved?.meetingDate).toBeUndefined()
   expect(await listOrder(ui)).toEqual(['day-finished-2026-03-06', 'day-finished-2026-03-05'])
   expect(((await ui.find({ key: 'day-finished-2026-03-06' }))?.props.props as { count: number }).count).toBe(2)
+  await ui.unmount()
+})
+
+test('under a group filter the drop layout holds exactly the drawn rows, and a drop next to a shown row lands next to it in the full order', async ($, on) => {
+  const list = [dated('b-1', 'todo', 5, { type: 'bug' }), dated('h-1', 'todo', 4), dated('b-2', 'todo', 3, { type: 'bug' }), dated('h-2', 'todo', 2), dated('b-3', 'todo', 1, { type: 'bug' })]
+  const filters = { todo: { types: ['bug' as const], priorities: [] } }
+  const layout = dropLayout(list, DEFAULT_STATUSES, [], 'b-3', [], [], { folded: [], opened: [] }, filters)
+  const first = GROUP_HEIGHT
+  expect(layout.rows.map(row => [row.id, at3(row.top)])).toEqual([
+    ['b-1', at3(first)],
+    ['b-2', at3(first + ROW_HEIGHT + HAIRLINE_HEIGHT)],
+    ['b-3', at3(first + 2 * (ROW_HEIGHT + HAIRLINE_HEIGHT))],
+  ])
+
+  const w = world(on)
+  seedInOrder(w, list.map(task => ({ ...task })))
+  const ui = await start($, w)
+  await pressGroupChip(ui, 'todo', 'Bug')
+  const drawn = (await rows(ui)).map(row => row.props.id).reverse().filter(id => id.startsWith('b-') || id.startsWith('h-'))
+  expect(drawn).toEqual(['b-1', 'b-2', 'b-3'])
+  await drag(ui, 'b-3', [-0.9, -(ROW_HEIGHT + HAIRLINE_HEIGHT) - HAIRLINE_HEIGHT / 2 - CENTER_BELOW_GRIP])
+  expect(w.fileTasks().map(task => task.id)).toEqual(['b-1', 'h-1', 'b-3', 'b-2', 'h-2'])
+  await drag(ui, 'b-1', [0.9, 2 * (ROW_HEIGHT + HAIRLINE_HEIGHT) - HAIRLINE_HEIGHT / 2 - CENTER_BELOW_GRIP])
+  expect(w.fileTasks().map(task => task.id)).toEqual(['h-1', 'b-3', 'b-1', 'b-2', 'h-2'])
+
+  w.writeFile(ALPHA_FILE, { ...(JSON.parse(w.files[ALPHA_FILE]?.text ?? '{}') as Record<string, unknown>), tasks: [...w.fileTasks(), dated('o-1', 'ongoing', 0)] })
+  await w.clock.advance(2000)
+  const before = dropLayout(w.fileTasks() as unknown as Task[], DEFAULT_STATUSES, [], 'o-1', [], [], { folded: [], opened: [] }, filters)
+  const ongoingTop = before.rows.find(row => row.id === 'o-1')?.top ?? 0
+  await drag(ui, 'o-1', [-0.9, GROUP_HEIGHT / 2 - ongoingTop - CENTER_BELOW_GRIP])
+  expect(w.fileTasks().find(task => task.id === 'o-1')?.status).toBe('todo')
+  expect((await headerOf(ui, 'todo'))?.hasFilter).toBe(true)
+  expect((await rows(ui)).some(row => row.props.id === 'o-1')).toBe(false)
   await ui.unmount()
 })

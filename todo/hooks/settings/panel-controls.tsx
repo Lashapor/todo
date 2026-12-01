@@ -6,6 +6,7 @@ import {
   CHEVRON,
   DIVIDER,
   ID_SWITCH_WIDTH,
+  MORE_LABEL_WIDTH,
   PLUS_WIDTH,
   SECTION_HEIGHT,
   SEGMENTS_WIDTH,
@@ -17,10 +18,10 @@ import {
 import { round2 } from '../util'
 import type { View } from '../view'
 import { SETTING_LABEL, STEP_LABEL, STEPS } from './model'
-import { setTextSize, toggleSection, toggleShowIds } from './store'
+import { setTextSize, togglePriorities, toggleSection, toggleShowIds } from './store'
 
 export function panelControlsOf($: EngineInterface, v: View) {
-  const { Box, Button, drafts, Input, isTerminal, part, sectionsOpen, sizes, Text } = v
+  const { Box, Button, drafts, Input, isTerminal, part, pathRound, sectionsOpen, shownFields, sizes, Text } = v
 
   const sectionHeader = (id: string, title: string, actionLabel: string | null = null) => {
     const isOpen = sectionsOpen.includes(id)
@@ -59,7 +60,7 @@ export function panelControlsOf($: EngineInterface, v: View) {
   const idSwitchLabel = sizes.showIds ? 'On' : 'Off'
   const idSwitch = (
     <Box key="show-ids" flexDirection="row" alignItems="center" gap="xs">
-      <Box width={SETTING_LABEL_WIDTH} flexShrink={0}>
+      <Box width={MORE_LABEL_WIDTH} flexShrink={0}>
         <Text size="footnote">Show task IDs</Text>
       </Box>
       {part(
@@ -68,6 +69,21 @@ export function panelControlsOf($: EngineInterface, v: View) {
         isTerminal ? 1 : SETTINGS_CONTROL_HEIGHT,
         isTerminal ? 4 : ID_SWITCH_WIDTH,
       ) ?? <Button key="show-ids" plain label={idSwitchLabel} onPress={() => toggleShowIds($)} />}
+    </Box>
+  )
+
+  const priorityLabel = sizes.showPriorities === true ? 'On' : 'Off'
+  const prioritySwitch = (
+    <Box key="show-priorities-row" flexDirection="row" alignItems="center" gap="xs">
+      <Box width={MORE_LABEL_WIDTH} flexShrink={0}>
+        <Text size="footnote">Show priority counts</Text>
+      </Box>
+      {part(
+        'show-priorities',
+        { kind: 'action', action: 'togglePriorities', value: '', label: priorityLabel, tone: 'neutral', size: 'footnote', height: SETTINGS_CONTROL_HEIGHT, isCompact: isTerminal },
+        isTerminal ? 1 : SETTINGS_CONTROL_HEIGHT,
+        isTerminal ? 4 : ID_SWITCH_WIDTH,
+      ) ?? <Button key="show-priorities" plain label={priorityLabel} onPress={() => togglePriorities($)} />}
     </Box>
   )
 
@@ -97,9 +113,11 @@ export function panelControlsOf($: EngineInterface, v: View) {
     return typeof typed === 'string' ? typed : fallback
   }
 
+  const shownText = (key: string, live: string) => (shownFields.round === pathRound ? shownFields.values[key] : undefined) ?? live
+
   const cardFrame = isTerminal ? {} : { borderStyle: 'single', borderColor: DIVIDER, padding: 0, paddingX: 0.8, paddingY: 0.5 }
 
-  return { sectionHeader, solid, labeledField, draftText, cardFrame, idSwitch, sizeRow }
+  return { sectionHeader, solid, labeledField, draftText, shownText, cardFrame, idSwitch, prioritySwitch, sizeRow }
 }
 
 export type PanelControls = ReturnType<typeof panelControlsOf>

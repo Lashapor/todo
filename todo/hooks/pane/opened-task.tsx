@@ -1,6 +1,7 @@
 import type { CalendarPart, Task } from '../../types'
 
 import { dayText, monthGrid, monthTitle, WEEKDAYS } from '../tasks/dates'
+import { chatLinkOf } from '../chat/link'
 import { meetingDayOf, TYPE_LABEL } from '../tasks/model'
 import { isTopLevel } from '../tasks/subtasks'
 import {
@@ -14,6 +15,8 @@ import {
   CARD_PAD_Y,
   CHAT_LABEL,
   DATE_PAD,
+  GO_CHAT_LABEL,
+  GO_CHAT_PAD,
   DIVIDER,
   FRAME_GAP,
   HAIRLINE_HEIGHT,
@@ -37,7 +40,7 @@ const BAR_FITS: readonly BarFit[] = [
 
 export function openedTaskOf(v: View, taskControls: TaskControls, notes: Notes, taskFields: TaskFields) {
   const { actionChipWidth, actionSize, Box, calendar, canReadNotes, columnFlow, e, editing, inPaintOrder, list, part, pendingDeleteTasks, Text, today } = v
-  const { chatControl, dateControl, dateLabel, dateWidth, deleteControl, editControl, subtaskControl, taskDeleteConfirm, typeControl } = taskControls
+  const { chatControl, goChatControl, dateControl, dateLabel, dateWidth, deleteControl, editControl, subtaskControl, taskDeleteConfirm, typeControl } = taskControls
   const { notesView, titleView } = notes
   const { editFields } = taskFields
 
@@ -53,6 +56,7 @@ export function openedTaskOf(v: View, taskControls: TaskControls, notes: Notes, 
           {typeControl(task)}
           {chatControl(task, 'new')}
           {chatControl(task, 'here')}
+          {goChatControl(task)}
           <Box flexGrow={1} />
           <Text size={actionSize} dimColor>
             {dateLabel(task)}
@@ -82,6 +86,7 @@ export function openedTaskOf(v: View, taskControls: TaskControls, notes: Notes, 
       actionChipWidth(icon(TYPE_LABEL[task.type]), 1),
       actionChipWidth(icon(CHAT_LABEL.new), 2),
       actionChipWidth(icon(CHAT_LABEL.here), 2),
+      ...(chatLinkOf(task.chat) === undefined ? [] : [actionChipWidth(icon(GO_CHAT_LABEL), 1) + (fit.isIconOnly ? 0 : GO_CHAT_PAD)]),
       dateWidth(task, !fit.hasDate) - (fit.hasDate ? DATE_PAD : 0),
       ...(isEditingOf(task) ? [] : [actionChipWidth(icon('Edit'), 1)]),
       actionChipWidth('', 1),
@@ -98,6 +103,7 @@ export function openedTaskOf(v: View, taskControls: TaskControls, notes: Notes, 
         {typeControl(task, fit.isIconOnly)}
         {chatControl(task, 'new', fit.isIconOnly)}
         {chatControl(task, 'here', fit.isIconOnly)}
+        {goChatControl(task, fit.isIconOnly)}
         <Box flexGrow={1} />
         <Box key={`card-date-${task.id}`} flexShrink={1} minWidth={0} overflow="hidden" flexDirection="row">
           {dateControl(task, !fit.hasDate)}

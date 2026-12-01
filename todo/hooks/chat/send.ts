@@ -9,7 +9,7 @@ import { BULK_ID, closeMenu, readSelectedIds, readSessionRoot, readTasks, update
 import { flushTasks } from '../tasks/fields'
 import { newChatTarget, promptFor } from './text'
 
-async function openUrl($: EngineInterface, href: string) {
+export async function openUrl($: EngineInterface, href: string) {
   try {
     const ran = await $.process.run(['open', href], { timeoutMs: 10000 })
     return ran.exitCode === 0

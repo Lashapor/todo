@@ -19,11 +19,14 @@ export type Task = {
   subNumber?: number
   nextSubNumber?: number
   meetingDate?: string
+  chat?: ChatLink
 }
+export type ChatLink = { session: string; cli?: string; at: number }
 export type ChatPlace = 'local' | 'cloud' | 'ssh'
 export type NewChatSetting = { where: ChatPlace; environment?: string; sshHost?: string; sshPort?: string; sshFolder?: string; section?: string }
 export type Project = { id: string; name: string; root: string | null; file: string; color?: ColorName; key?: string; instruction?: string; newChat?: NewChatSetting }
 export type InstructionDraft = { drawn: string; text: string; round: number }
+export type ShownFields = { round: number; values: Record<string, string> }
 export type PendingDelete = { id: string; withFile: boolean } | null
 export type PendingTaskDelete = { ids: string[]; from: 'bulk' | 'task' } | null
 export type CreateDraft = { title: string; description: string; status: Status; priority: Priority; type: TaskType; parentId?: string }
@@ -33,11 +36,11 @@ export type SubtaskCount = { done: number; total: number; isOpen: boolean }
 export type ChoiceField = 'status' | 'priority' | 'type'
 export type ColorName = 'gray' | 'blue' | 'yellow' | 'green' | 'red' | 'purple' | 'teal' | 'orange' | 'pink' | 'indigo' | 'lime' | 'cyan' | 'brown'
 export type Tone = { ink: string; fill: string; edge: string; base: string }
-export type Settings = { title: TextStep; description: TextStep; status: TextStep; colors: Record<Status, ColorName>; statuses: StatusDef[]; showIds: boolean; groupByDate?: Status[] }
+export type Settings = { title: TextStep; description: TextStep; status: TextStep; colors: Record<Status, ColorName>; statuses: StatusDef[]; showIds: boolean; groupByDate?: Status[]; showPriorities?: boolean }
 export type SettingField = 'title' | 'description' | 'status'
 export type View = 'list' | 'settings'
 export type Menu = { kind: 'priority' | 'status'; taskId: string } | { kind: 'project' } | null
-export type RowTarget = 'done' | 'select' | 'toggle' | 'priority' | 'status' | 'subtasks'
+export type RowTarget = 'done' | 'select' | 'toggle' | 'priority' | 'status' | 'subtasks' | 'chat'
 export type MenuField = 'priority' | 'status' | 'project'
 export type Chip = Tone & { label: string }
 export type Level = { label: string; name: Priority }
@@ -54,6 +57,7 @@ export type RowPart = {
   isTracing: boolean
   taskId: string
   idWidth: number
+  isLinked: boolean
   isFaded: boolean
   indent: boolean
   subtasks: SubtaskCount | null
@@ -64,6 +68,10 @@ export type RowPart = {
   isOpen: boolean
   isCompact: boolean
 }
+export type GroupFilter = { types: TaskType[]; priorities: Priority[] }
+export type FilterKind = 'type' | 'priority'
+export type FilterChip = { kind: FilterKind; value: string; label: string; count: number; isSelected: boolean }
+export type GroupFilterMessage = { groupFilter: Status; kind: FilterKind | 'clear'; value: string }
 export type GroupPart = {
   kind: 'group'
   status: Status
@@ -71,6 +79,9 @@ export type GroupPart = {
   labelWidth: number
   count: number
   types: TypeCount[]
+  chips: FilterChip[]
+  ownLabelWidth: number
+  hasFilter: boolean
   fill: string
   hoverFill: string
   isFolded: boolean
@@ -105,6 +116,8 @@ export type ActionName =
   | 'chatPlace'
   | 'groupByDate'
   | 'groupAllByDate'
+  | 'togglePriorities'
+  | 'openChat'
 export type ActionPart = { kind: 'action'; action: ActionName; value: string; label: string; tone: 'danger' | 'neutral' | 'plain'; size: TextSize; height: number; isCompact: boolean; isIconOnly?: boolean }
 export type TypeChipPart = { kind: 'typeChip'; id: string; taskType: TaskType; size: TextSize; height: number; isCompact: boolean; isIconOnly?: boolean }
 export type ChatWhere = 'new' | 'here'
@@ -221,6 +234,7 @@ export type ListMessage =
   | CalendarStepMessage
   | CalendarDayMessage
   | DayFoldMessage
+  | GroupFilterMessage
 
 declare module 'claude-code' {
   interface McpToolInputs {
@@ -268,6 +282,9 @@ declare module 'claude-code' {
       openInfoIds: Shaped<string[]>
       calendar: Shaped<CalendarView>
       dayFolds: Shaped<DayFolds>
+      searchDrawn: Shaped<string>
+      shownFields: Shaped<ShownFields>
+      groupFilters: Shaped<Record<string, Record<Status, GroupFilter>>>
     }
   }
 }

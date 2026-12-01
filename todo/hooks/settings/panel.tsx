@@ -10,7 +10,7 @@ import type { StatusRows } from './status-rows'
 
 export function settingsPanelOf($: EngineInterface, v: View, panelControls: PanelControls, statusRows: StatusRows, projectCards: ProjectCards) {
   const { Box, Button, hasClients, isTerminal, newProject, sectionsOpen, statuses, Text } = v
-  const { idSwitch, sectionHeader, sizeRow } = panelControls
+  const { idSwitch, prioritySwitch, sectionHeader, sizeRow } = panelControls
   const { addStatusField, dateGroupBlock, statusRow } = statusRows
   const { projectFormView, projectRow, settingsProjects } = projectCards
 
@@ -42,7 +42,7 @@ export function settingsPanelOf($: EngineInterface, v: View, panelControls: Pane
       </Box>
       <Box flexDirection="column" gap="xs">
         {sectionHeader('more', 'More')}
-        {sectionsOpen.includes('more') && idSwitch}
+        {sectionsOpen.includes('more') && [idSwitch, prioritySwitch]}
       </Box>
     </Box>
   )

@@ -3,7 +3,9 @@ import { mock } from 'claude-code/testing'
 import type { Engine, Mounted as MountedAny } from 'claude-code/testing'
 
 import { parseInline } from '../hooks/markdown'
+import { zonesOf } from '../hooks/parts/group'
 import { localDayOf } from '../hooks/tasks/dates'
+import type { GroupPart } from '../types'
 import { SAVE_PAUSE_MS } from '../hooks/tasks/fields'
 
 export const PANE = {
@@ -29,7 +31,7 @@ export const world = (on: On, root = '/work/alpha') => {
   const db: Record<string, unknown> = {}
   const files: Record<string, FakeFile> = {}
   const failingWrites = new Set<string>()
-  const place = { root }
+  const place: { root: string; hostSession?: string; hostFails?: boolean } = { root }
   const filled: string[] = []
   const opened: string[] = []
   const copied: string[] = []
@@ -61,7 +63,10 @@ export const world = (on: On, root = '/work/alpha') => {
     delete db[e.key]
     return { value: undefined }
   })
-  on('env.get', (_, e) => ({ value: e.name === 'HOME' ? HOME : undefined }))
+  on('env.get', (_, e) => {
+    if (e.name === 'CLAUDE_CODE_HOST_SESSION_ID' && place.hostFails === true) throw new Error('no environment')
+    return { value: e.name === 'HOME' ? HOME : e.name === 'CLAUDE_CODE_HOST_SESSION_ID' ? place.hostSession : undefined }
+  })
   on('fs.exists', (_, e) => ({ value: e.path in files }))
   on('fs.read', (_, e) => {
     const file = files[e.path]
@@ -522,3 +527,41 @@ const keysOf = (node: DrawnNode | string): string[] =>
   typeof node === 'string' ? [] : [...(typeof node.props?.key === 'string' ? [node.props.key] : []), ...(node.children ?? []).flatMap(child => keysOf(child))]
 
 export const listOrder = async (ui: Mounted) => keysOf((await ui.drawn()) as unknown as DrawnNode).filter(key => /^(day-|row-)/.test(key)).reverse()
+
+export const drawnInput = async (ui: Mounted, pattern: RegExp) => {
+  const found = (await ui.findAll({ type: 'Input' })).find(input => pattern.test(input.key ?? ''))
+  return { key: found?.key ?? '', value: found?.props.value }
+}
+
+export const typeSteps = async (ui: Mounted, pattern: RegExp, steps: string[]) => {
+  const seen: { key: string; value: unknown }[] = []
+  for (const text of steps) {
+    await ui.input({ key: (await drawnInput(ui, pattern)).key, text, kind: 'change' })
+    seen.push(await drawnInput(ui, pattern))
+  }
+  return seen
+}
+
+export const headerOf = async (ui: Mounted, status: string) => (await ui.find({ key: `group-${status}` }))?.props.props as GroupPart | undefined
+
+export const pressGroupChip = async (ui: Mounted, status: string, label: string, columns = COLUMNS) => {
+  const props = await headerOf(ui, status)
+  if (props === undefined) throw new Error(`no header for ${status}`)
+  const index = label === 'clear' ? 100 : props.chips.findIndex(chip => chip.label === label) + 1
+  const zone = zonesOf(props, columns).find(one => one.index === index)
+  if (zone === undefined) throw new Error(`no ${label} in the ${status} header`)
+  const x = (zone.from + zone.to) / 2
+  await ui.resize({ columns, rows: 1, in: `group-${status}` })
+  await ui.pointer({ type: 'down', x: Math.floor(x), y: 0, fine: { x, y: 0.6 }, button: 'left', in: `group-${status}` })
+}
+
+export const chipSummary = async (ui: Mounted, status: string) => ((await headerOf(ui, status))?.chips ?? []).map(chip => `${chip.label}${chip.count}${chip.isSelected ? '*' : ''}`)
+
+export const showPriorityCounts = (w: ReturnType<typeof world>) => {
+  w.db.settings = { ...((w.db.settings ?? {}) as Record<string, unknown>), showPriorities: true }
+}
+
+export const CHAT_A = 'local_11111111-2222-3333-4444-555555555555'
+export const CHAT_B = 'local_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+export const chatOf = (w: ReturnType<typeof world>, id: string, path = ALPHA_FILE) =>
+  ((JSON.parse(w.files[path]?.text ?? '{"tasks":[]}') as { tasks: { id: string; chat?: { session: string; cli?: string; at: number } }[] }).tasks.find(task => task.id === id)?.chat)
