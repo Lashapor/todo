@@ -266,7 +266,11 @@ export const Editor = (props: EditorPart, surface: Surface) => {
       ) : (
         shown.map((line, index) => lineView(line, top + index))
       )}
-      {thumb > 0 && <Box position="absolute" top={round3(padY + thumbTop)} right={0} width={SCROLL_BAR} height={thumb} backgroundColor={EDGE_INK} />}
+      {thumb > 0 && (
+        <Box position="absolute" top={Math.floor(padY + thumbTop)} right={0} paddingTop={round3(padY + thumbTop - Math.floor(padY + thumbTop))}>
+          <Box width={SCROLL_BAR} height={thumb} backgroundColor={EDGE_INK} />
+        </Box>
+      )}
     </Box>
   )
 }

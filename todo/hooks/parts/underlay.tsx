@@ -18,9 +18,14 @@ export const Underlay = (props: UnderlayPart, surface: Surface) => {
   } else if ((surface.state.isPolling === true) !== props.isPressed) {
     surface.setState({ ...surface.state, isPolling: props.isPressed })
   }
+  const isSnapped = props.isSnapped === true
+  const spanAt = (top: number) => {
+    const whole = Math.floor(top)
+    return { top: whole, left: 0, right: 0, flexDirection: 'row' as const, ...(top > whole ? { paddingTop: round3(top - whole) } : {}) }
+  }
   return (
     <Box flexGrow={1} flexDirection="column" position="relative">
-      {props.line !== null && (
+      {props.line !== null && !isSnapped && (
         <Box
           position="absolute"
           top={round3(Math.max(0, props.line - DROP_LINE.height / 2))}
@@ -30,7 +35,17 @@ export const Underlay = (props: UnderlayPart, surface: Surface) => {
           backgroundColor={DROP_LINE.ink}
         />
       )}
-      {props.box !== null && (
+      {props.line !== null && isSnapped && (
+        <Box position="absolute" {...spanAt(round3(Math.max(0, props.line - DROP_LINE.height / 2)))} paddingLeft={DROP_LINE.inset + (props.lineIndent ? DROP_LINE_INDENT : 0)} paddingRight={DROP_LINE.inset}>
+          <Box flexGrow={1} height={DROP_LINE.height} backgroundColor={DROP_LINE.ink} />
+        </Box>
+      )}
+      {props.box !== null && isSnapped && (
+        <Box position="absolute" {...spanAt(round3(props.box.top))}>
+          <Box flexGrow={1} height={round3(props.box.height)} backgroundColor={DROP_BOX.fill} borderStyle="single" borderColor={DROP_BOX.edge} padding={0} />
+        </Box>
+      )}
+      {props.box !== null && !isSnapped && (
         <Box
           position="absolute"
           top={round3(props.box.top)}

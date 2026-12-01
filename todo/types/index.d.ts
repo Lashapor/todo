@@ -158,7 +158,7 @@ export type CalendarPart = { kind: 'calendar'; id: string; title: string; weekda
 export type CalendarStep = 'toggle' | 'previous' | 'next'
 export type CalendarStepMessage = { calendar: string; step: CalendarStep }
 export type CalendarDayMessage = { calendar: string; day: string }
-export type UnderlayPart = { kind: 'underlay'; line: number | null; lineIndent: boolean; box: DropBox | null; isPressed: boolean }
+export type UnderlayPart = { kind: 'underlay'; line: number | null; lineIndent: boolean; box: DropBox | null; isPressed: boolean; isSnapped?: boolean }
 export type ListPart =
   | FillerPart
   | UnderlayPart

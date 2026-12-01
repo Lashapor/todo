@@ -8,6 +8,7 @@ import { chipOf } from '../statuses/list'
 import { pickPriority, pickStatus } from '../tasks/actions'
 import { isPriority, PRIORITY, PRIORITY_ORDER } from '../tasks/model'
 import { MENU_WIDTH, menuHeightOf, projectTintOf, ROW_GAP, ROW_PAD_X, SELECT_WIDTH, STATUS_COLUMN } from '../theme'
+import { placedAt } from '../snap'
 import { round2 } from '../util'
 import type { View } from '../view'
 
@@ -59,7 +60,7 @@ export function menusOf($: EngineInterface, v: View) {
     round2(field === 'status' ? ROW_PAD_X + SELECT_WIDTH + ROW_GAP : ROW_PAD_X + SELECT_WIDTH + ROW_GAP + STATUS_COLUMN + ROW_GAP)
 
   const floatingMenu = (id: string, field: MenuField, current: string, top: number, right: number) => (
-    <Box key={`menu-box-${field}-${id}`} position="absolute" top={top} right={right} flexDirection="column">
+    <Box key={`menu-box-${field}-${id}`} position="absolute" {...placedAt(top, right)} flexDirection="column">
       {menuCard(id, field, current)}
     </Box>
   )

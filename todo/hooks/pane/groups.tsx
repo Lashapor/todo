@@ -1,3 +1,4 @@
+import { drawsSnapped } from '../snap'
 import type { EngineInterface } from 'claude-code'
 
 import type { Status, Task } from '../../types'
@@ -168,7 +169,7 @@ export function groupsOf($: EngineInterface, v: View, menus: Menus, rows: TaskRo
   const underlay =
     canDrag && total > 0 ? (
       <Box key="underlay-box" position="absolute" top={0} left={0} right={0}>
-        {part('underlay', { kind: 'underlay', line: null, lineIndent: false, box: null, isPressed: false }, round2(listHeight), '100%')}
+        {part('underlay', { kind: 'underlay', line: null, lineIndent: false, box: null, isPressed: false, ...(drawsSnapped() ? { isSnapped: true } : {}) }, round2(listHeight), '100%')}
       </Box>
     ) : undefined
 

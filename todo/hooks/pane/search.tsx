@@ -1,3 +1,4 @@
+import { placedAt } from '../snap'
 import type { EngineInterface } from 'claude-code'
 
 import { setSearch } from '../tasks/search'
@@ -29,7 +30,7 @@ export function searchOf($: EngineInterface, v: View) {
         {searchInput}
       </Box>
       {query !== '' && (
-        <Box key="search-clear-box" position="absolute" top={SEARCH_CLEAR_TOP} right={SEARCH_CLEAR_RIGHT}>
+        <Box key="search-clear-box" position="absolute" {...placedAt(SEARCH_CLEAR_TOP, SEARCH_CLEAR_RIGHT)}>
           {part(
             'search-clear',
             { kind: 'action', action: 'clearSearch', value: '', label: 'Clear search', tone: 'plain', size: actionSize, height: SEARCH_CLEAR_SIZE, isCompact: false },

@@ -1,3 +1,4 @@
+import { drawsSnapped } from '../snap'
 import type { EngineInterface } from 'claude-code'
 
 import type { DragTargetMessage, DropMark, ListPart, StatusDef, Task } from '../../types'
@@ -50,7 +51,7 @@ export async function underlayAnswer($: EngineInterface): Promise<ListPart> {
       liveDrag = { ...liveDrag, polled: [...liveDrag.polled, { at: now, offset: liveDrag.offset, line, box: boxTop }].slice(-POLLED_LIMIT) }
     }
   }
-  return { kind: 'underlay', line, lineIndent: liveDrag?.mark?.indent === true, box, isPressed: liveDrag !== null }
+  return { kind: 'underlay', line, lineIndent: liveDrag?.mark?.indent === true, box, isPressed: liveDrag !== null, ...(drawsSnapped() ? { isSnapped: true } : {}) }
 }
 
 export const isDragLive = () => liveDrag !== null
