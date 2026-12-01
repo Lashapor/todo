@@ -1,6 +1,6 @@
 import type { Project } from '../../types'
 
-export const folderName = (root: string) => root.split('/').filter(Boolean).pop() ?? root
+export const folderName = (root: string) => root.split(/[\\/]/).filter(Boolean).pop() ?? root
 const nameKey = (name: string) => name.replace(/\s+/g, ' ').trim().toLowerCase()
 export const MAX_KEY = 10
 const MAX_DEFAULT_KEY = 8

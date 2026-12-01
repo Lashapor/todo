@@ -4,7 +4,7 @@ import { debugKey } from './drag/debug-log'
 import { isDragLive } from './drag/live'
 import { loadProject } from './projects/active'
 import { settleInstructions } from './projects/instruction'
-import { activeKey, currentProject, dismissedKey, ensureRegistry, readRegistry, rootedProject } from './projects/registry'
+import { currentProject, defaultOf, ensureRegistry, ownProject, readRegistry, rememberedProject } from './projects/registry'
 import { hasStatusList, settingsFrom } from './settings/model'
 import { showSettings, storedSettings } from './settings/store'
 import {
@@ -22,7 +22,7 @@ import {
   updateSessionRoot,
   updateSettings,
 } from './state'
-import { homeFolder } from './storage/paths'
+import { sameRoot } from './storage/paths'
 import { pollProjectData } from './storage/project-data'
 import { serially } from './storage/serially'
 import { settleAll } from './tasks/fields'
@@ -42,12 +42,15 @@ export async function initialize($: EngineInterface, root: string) {
   const known = settingsFrom(storedSettings)
   await updateSettings($, () => known)
   if (!hasStatusList(storedSettings)) await $.store.set('settings', known)
-  const remembered = await $.store.get(activeKey(root))
-  const own = list.find(one => one.root === root)
-  const isDismissed = root !== '' && (await $.store.get(dismissedKey(root))) === true
-  const draft = own === undefined && root !== '' && !isDismissed ? rootedProject(root, await homeFolder($), list) : null
-  await updateDraftProject($, () => draft)
-  const entry = list.find(one => one.id === remembered) ?? own ?? draft ?? list[0]
+  const remembered = await rememberedProject($, list, root)
+  await updateDraftProject($, () => null)
+  const entry = list.find(one => one.id === remembered) ?? ownProject(list, root) ?? defaultOf(list) ?? list[0]
+  if (entry !== undefined) await loadProject($, entry)
+}
+
+export async function showDefault($: EngineInterface) {
+  const list = await ensureRegistry($, await readSessionRoot($))
+  const entry = defaultOf(list) ?? list[0]
   if (entry !== undefined) await loadProject($, entry)
 }
 
@@ -81,14 +84,17 @@ export async function refresh($: EngineInterface) {
     return
   }
   const root = await $.session.root()
-  if (root !== (await readSessionRoot($))) {
+  if (!sameRoot(root, await readSessionRoot($))) {
     await initialize($, root)
     return
   }
+  if (defaultOf(await readRegistry($)) === undefined) await ensureRegistry($, root)
+  let isActiveGone = false
   await serially(async () => {
     const list = await readRegistry($)
     if (list.length > 0 && !sameJson(await readProjects($), list)) await updateProjects($, () => list)
     const entry = await currentProject($)
+    isActiveGone = entry === undefined
     if (entry === undefined || isDragLive()) return
     const polled = await pollProjectData($, entry)
     if (polled === undefined) return
@@ -96,6 +102,7 @@ export async function refresh($: EngineInterface) {
     await showCollapsed($, polled.collapsed)
     await showDayFolds($, polled.dayFolds)
   })
+  if (isActiveGone) await showDefault($)
 }
 
 export async function settleFields($: EngineInterface) {

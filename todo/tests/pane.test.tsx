@@ -381,7 +381,7 @@ test('the project chip sizes itself to the whole name and cuts only past 24 char
   const short = await chip()
   expect(short.name).toBe('website')
   await openSettings(ui)
-  await ui.input({ key: await fieldKey(ui, /^name-\/work\/website-\d+$/), text: 'Quarterly marketing site redesign' })
+  await ui.input({ key: await fieldKey(ui, /^name-\d+-_work_website-\d+$/), text: 'Quarterly marketing site redesign' })
   await tap(ui, 'settings-icon', 1, 0, 3)
   const long = await chip()
   expect(long.name).toBe('Quarterly marketing sit…')

@@ -20,7 +20,9 @@ What the plugin does today, by area. The guide picture below shows where each co
 ### Projects and task files
 
 - Several projects, each with its own JSON task file, a name, a color and a task ID prefix (key) such as `web`.
-- Pick the project in view from the chip at the top right; a session folder gets a project of its own once it has tasks.
+- Pick the project in view from the chip at the top right. A fixed Default project is always there and cannot be deleted (if you already had a project named Default, that one becomes it, with its folder and file unchanged): a fresh install and a session folder without a project of its own show Default, and no project is made for that folder.
+- Works on macOS and Windows. Linux follows the macOS rules but is not tested. A task file can sit on any drive and in any folder: type a full path (`D:\Tasks\work.json`, `/data/work.json`, `~/Plans/work.json`) or only a folder (`D:\Tasks`), and the file in that folder is named after the project.
+- Enter in a project card's Name, Task ID prefix or File field saves the whole card, like Save.
 - Add a project by name or from an existing task file; rename it, recolor it, give it another prefix or another file, or delete it (you choose whether its file is kept).
 
 ### Tasks
@@ -132,6 +134,8 @@ Nothing can be deleted through the tools.
 22. Edit: switches to the text fields.
 23. Delete: deletes the task after asking.
 
+The project chip at the top right shows the project in view and opens the project list; the Default project is always in it.
+
 ## Install
 
 ```
@@ -139,7 +143,7 @@ claude plugin marketplace add Lashapor/todo
 claude plugin install todo@claude-mods
 ```
 
-Then, in a running Claude Code session, type `/reload-plugins` and `/todo` to open the pane. The pane also opens by itself when a session starts.
+Then, in a running Claude Code session, type `/reload-plugins` and `/todo` to open the pane. The pane also opens by itself when a session starts. It works on macOS and Windows; Linux follows the macOS rules but is not tested.
 
 To get a newer version later: `claude plugin marketplace update claude-mods`, then `/reload-plugins`.
 
@@ -194,7 +198,7 @@ A subtask moves among its siblings (the line is indented), onto another task to 
 
 ## Where your tasks live
 
-Each project keeps its tasks in one JSON file in a folder you choose; the default is `~/ToDo`, one file per project. You can point a project at any other file in Settings. A backup copy of every project also sits in the plugin's own Claude Code storage. Plugin updates never delete your projects or tasks.
+Each project keeps its tasks in one JSON file in a folder you choose; the default is the `ToDo` folder in your home folder, one file per project: `~/ToDo` on macOS (and Linux, untested), `C:\Users\<you>\ToDo` on Windows. You can point a project at any other file or folder, on any drive, in Settings. The Default project keeps its file where it is, normally in that `ToDo` folder. A backup copy of every project also sits in the plugin's own Claude Code storage. Plugin updates never delete your projects or tasks.
 
 ## Light and dark
 

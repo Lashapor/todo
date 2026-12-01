@@ -6,7 +6,6 @@ import {
   closeMenu,
   readDraftProject,
   readProjects,
-  readSessionRoot,
   updateActiveId,
   updateCalendar,
   updateCollapsed,
@@ -20,7 +19,7 @@ import { loadProjectData } from '../storage/project-data'
 import { serially } from '../storage/serially'
 import { settleAll } from '../tasks/fields'
 import { showTasks } from '../tasks/shown'
-import { activeKey } from './registry'
+import { rememberActive } from './registry'
 
 export async function loadProject($: EngineInterface, entry: Project) {
   await settleAll($)
@@ -43,6 +42,6 @@ export async function pickProject($: EngineInterface, id: string) {
   const draft = await readDraftProject($)
   const entry = (await readProjects($)).find(one => one.id === id) ?? (draft?.id === id ? draft : undefined)
   if (entry === undefined) return
-  await $.store.set(activeKey(await readSessionRoot($)), entry.id)
+  await rememberActive($, entry.id)
   await loadProject($, entry)
 }

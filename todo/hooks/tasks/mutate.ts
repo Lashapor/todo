@@ -2,8 +2,8 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Project, Status, Task } from '../../types'
 
-import { currentProject, registerDraft } from '../projects/registry'
-import { readDraftProject } from '../state'
+import { currentProject, defaultOf, ensureRegistry, registerDraft } from '../projects/registry'
+import { readDraftProject, readSessionRoot, updateActiveId } from '../state'
 import { DONE_STATUS, isDone, TODO_STATUS } from '../statuses/list'
 import type { ProjectData } from '../storage/file-format'
 import { loadProjectData, saveProjectData } from '../storage/project-data'
@@ -12,9 +12,18 @@ import { isObject } from '../util'
 import { numbered } from './ids'
 import { showCollapsed, showDayFolds, showTasks } from './shown'
 
+async function projectToChange($: EngineInterface) {
+  const shown = await currentProject($)
+  if (shown !== undefined) return shown
+  const list = await ensureRegistry($, await readSessionRoot($))
+  const fallback = defaultOf(list) ?? list[0]
+  if (fallback !== undefined) await updateActiveId($, () => fallback.id)
+  return fallback
+}
+
 export function mutateProject($: EngineInterface, change: (data: ProjectData) => ProjectData) {
   return serially(async () => {
-    const entry = await currentProject($)
+    const entry = await projectToChange($)
     if (entry === undefined) return
     const loaded = await loadProjectData($, entry)
     const next = numbered({ nextNumber: loaded.nextNumber, dayFolds: loaded.dayFolds, ...change({ tasks: loaded.tasks, collapsed: loaded.collapsed, nextNumber: loaded.nextNumber, ...(loaded.dayFolds === undefined ? {} : { dayFolds: loaded.dayFolds }) }) })

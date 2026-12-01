@@ -20,6 +20,7 @@ import {
   taskFile,
   typeSteps,
   world,
+  cardKey,
 } from './helpers'
 import type { DrawnNode, Entry } from './helpers'
 
@@ -30,26 +31,27 @@ test('a project card has its name on top with a soft blue Save and a soft red De
   await openSettings(ui)
   expect((await ui.find({ type: 'Client', key: 'size-title' }))?.props.height).toBe(1.1)
   expect(((await ui.find({ key: 'section-text' }))?.props.props as { title: string }).title).toBe('Text size')
-  for (const [key, color] of [['project-save-/work/alpha', '#2f6fed1f'], ['remove-/work/alpha', '#e2584a1f']] as const) {
+  for (const [key, color] of [[cardKey(w, 'project-save', '/work/alpha'), '#2f6fed1f'], [cardKey(w, 'remove', '/work/alpha'), '#e2584a1f']] as const) {
     expect((await ui.find({ key }))?.type).toBe('Client')
     await ui.resize({ columns: 10, rows: 2, in: key })
     expect(((await ui.drawn({ in: key })) as unknown as DrawnNode).props?.backgroundColor).toBe(color)
   }
-  const card = JSON.stringify(await ui.find({ key: 'project-/work/alpha' }))
-  expect(card.indexOf('project-save-/work/alpha')).toBeLessThan(card.indexOf('name-/work/alpha-0'))
-  expect(card.indexOf('remove-/work/alpha')).toBeLessThan(card.indexOf('path-/work/alpha-0'))
+  const card = JSON.stringify(await ui.find({ key: cardKey(w, 'project', '/work/alpha') }))
+  expect(card.indexOf(cardKey(w, 'project-save', '/work/alpha'))).toBeLessThan(card.indexOf(cardKey(w, 'name', '/work/alpha', '-0')))
+  expect(card.indexOf(cardKey(w, 'remove', '/work/alpha'))).toBeLessThan(card.indexOf(cardKey(w, 'path', '/work/alpha', '-0')))
 
-  await ui.input({ key: 'name-/work/alpha-0', text: 'Alpha site', kind: 'change' })
-  await ui.input({ key: 'path-/work/alpha-0', text: '/data/alpha-site.json', kind: 'change' })
-  await pressChip(ui, 'project-save-/work/alpha')
-  expect(projectNames(w)).toEqual(['Alpha site'])
-  expect(((w.db.projects as Entry[])[0])?.file).toBe('/data/alpha-site.json')
+  await ui.input({ key: cardKey(w, 'name', '/work/alpha', '-0'), text: 'Alpha site', kind: 'change' })
+  await ui.input({ key: cardKey(w, 'path', '/work/alpha', '-0'), text: '/data/alpha-site.json', kind: 'change' })
+  await pressChip(ui, cardKey(w, 'project-save', '/work/alpha'))
+  expect(projectNames(w)).toEqual(['Default', 'Alpha site'])
+  expect((w.db.projects as Entry[]).find(entry => entry.id === '/work/alpha')?.file).toBe('/data/alpha-site.json')
   expect(w.fileTasks('/data/alpha-site.json').map(task => task.title)).toEqual(['card task'])
   await ui.unmount()
 })
 
 test('Add project opens a form with a name and a file location, defaults the file, and loads an existing task file', async ($, on) => {
   const w = world(on)
+  w.writeFile('/data/notes.txt', { note: 'not a task file' })
   w.writeFile('/data/old.json', taskFile('Old list', [{ id: 'o-9', title: 'old task', description: '', status: 'todo', priority: 'medium', type: 'feature', createdAt: 1 }]))
   const ui = await start($, w)
   await openSettings(ui)
@@ -66,7 +68,7 @@ test('Add project opens a form with a name and a file location, defaults the fil
   await ui.input({ key: 'new-project-path-0', text: '/data/notes.txt', kind: 'change' })
   await pressChip(ui, 'project-add')
   expect(await ui.find({ type: 'Text', text: /has to end in \.json/ })).toBeDefined()
-  expect(projectNames(w)).toEqual([])
+  expect(projectNames(w)).toEqual(['Default', 'alpha'])
 
   await ui.input({ key: 'new-project-path-0', text: '', kind: 'change' })
   await pressChip(ui, 'project-add')
@@ -91,14 +93,14 @@ test('project name and file fields take the full width with their label above', 
   expect(field?.props).toMatchObject({ flexDirection: 'column', alignItems: 'stretch', width: '100%' })
   const holder = JSON.stringify(field)
   expect(holder).toMatch(/"flexDirection":"row","width":"100%"\},"children":\[\{"type":"Box","props":\{"flexGrow":1/)
-  expect(holder).toContain('name-/work/alpha-0')
-  for (const key of ['name-/work/alpha-0', 'path-/work/alpha-0']) expect((await ui.find({ key }))?.props.rows).toBe(2)
+  expect(holder).toContain(cardKey(w, 'name', '/work/alpha', '-0'))
+  for (const key of [cardKey(w, 'name', '/work/alpha', '-0'), cardKey(w, 'path', '/work/alpha', '-0')]) expect((await ui.find({ key }))?.props.rows).toBe(2)
   await openProjectForm(ui)
   for (const key of ['new-project-name-0', 'new-project-path-0']) expect((await ui.find({ key }))?.props.rows).toBe(2)
 
   const list = await ui.find({ key: 'project-list' })
   expect(list?.props).toMatchObject({ flexDirection: 'row', paddingLeft: 0.9 })
-  expect(JSON.stringify(list)).toContain('project-row-/work/alpha')
+  expect(JSON.stringify(list)).toContain(cardKey(w, 'project-row', '/work/alpha'))
   await ui.unmount()
 })
 
@@ -110,15 +112,15 @@ test('a project is deleted only after its confirmation, and pressing Delete agai
   ]
   const ui = await start($, w)
   await openSettings(ui)
-  await tap(ui, 'remove-c-two', 1, 0, 8)
-  await tap(ui, 'remove-c-two', 1, 0, 8)
+  await tap(ui, cardKey(w, 'remove', 'c-two'), 1, 0, 8)
+  await tap(ui, cardKey(w, 'remove', 'c-two'), 1, 0, 8)
   expect(await ui.find({ type: 'Text', text: /Delete project "Two"\?/ })).toBeDefined()
-  expect(projectNames(w)).toEqual(['alpha', 'Two'])
-  await ui.press({ key: 'delete-cancel-c-two' })
-  expect(projectNames(w)).toEqual(['alpha', 'Two'])
-  await tap(ui, 'remove-c-two', 1, 0, 8)
-  await pressChip(ui, 'delete-confirm-c-two')
-  expect(projectNames(w)).toEqual(['alpha'])
+  expect(projectNames(w)).toEqual(['Default', 'alpha', 'Two'])
+  await ui.press({ key: cardKey(w, 'delete-cancel', 'c-two') })
+  expect(projectNames(w)).toEqual(['Default', 'alpha', 'Two'])
+  await tap(ui, cardKey(w, 'remove', 'c-two'), 1, 0, 8)
+  await pressChip(ui, cardKey(w, 'delete-confirm', 'c-two'))
+  expect(projectNames(w)).toEqual(['Default', 'alpha'])
   await ui.unmount()
 })
 
@@ -131,11 +133,11 @@ test('each project picks a light color that tints its chip and its row in the pr
   const ui = await start($, w)
   expect(((await ui.find({ key: 'project-chip' }))?.props.props as { fill: string }).fill).toBe('#7f848e29')
   await openSettings(ui)
-  await ui.resize({ columns: 21, rows: 1, in: 'project-color-c-blue' })
-  await ui.pointer({ type: 'down', x: 4, y: 0, button: 'left', in: 'project-color-c-blue' })
+  await ui.resize({ columns: 21, rows: 1, in: cardKey(w, 'project-color', 'c-blue') })
+  await ui.pointer({ type: 'down', x: 4, y: 0, button: 'left', in: cardKey(w, 'project-color', 'c-blue') })
   expect((w.db.projects as Entry[]).find(entry => entry.id === 'c-blue')).toMatchObject({ color: 'blue' })
-  await ui.resize({ columns: 21, rows: 1, in: 'project-color-/work/alpha' })
-  await ui.pointer({ type: 'down', x: 7, y: 0, button: 'left', in: 'project-color-/work/alpha' })
+  await ui.resize({ columns: 21, rows: 1, in: cardKey(w, 'project-color', '/work/alpha') })
+  await ui.pointer({ type: 'down', x: 7, y: 0, button: 'left', in: cardKey(w, 'project-color', '/work/alpha') })
   expect((w.db.projects as Entry[]).find(entry => entry.id === '/work/alpha')).toMatchObject({ color: 'yellow' })
   expect(((await ui.find({ key: 'project-chip' }))?.props.props as { fill: string }).fill).toBe('#e0a10029')
   await tap(ui, 'settings-icon', 1, 0, 3)
@@ -143,6 +145,7 @@ test('each project picks a light color that tints its chip and its row in the pr
   await tap(ui, 'project-chip', 2, 0, 12)
   const options = ((await ui.find({ key: 'menu-project-projects' }))?.props.props as { options: { label: string; fill: string }[] }).options
   expect(options.map(option => [option.label, option.fill])).toEqual([
+    ['Default', '#7f848e29'],
     ['alpha', '#e0a10029'],
     ['Blue one', '#2f6fed29'],
   ])
@@ -160,23 +163,23 @@ test('existing projects are minimized color rows that expand on click into color
   const ui = await start($, w)
   await tap(ui, 'settings-icon', 1, 0, 3)
   await expandSections(ui)
-  const row = (await ui.find({ key: 'project-row-/work/alpha' }))?.props.props as { fill: string; isOpen: boolean; isActive: boolean }
+  const row = (await ui.find({ key: cardKey(w, 'project-row', '/work/alpha') }))?.props.props as { fill: string; isOpen: boolean; isActive: boolean }
   expect(row).toMatchObject({ fill: '#d6409f29', isOpen: false, isActive: true })
-  expect(await ui.find({ key: 'name-/work/alpha-0' })).toBeUndefined()
-  expect(await ui.find({ key: 'project-save-/work/alpha' })).toBeUndefined()
+  expect(await ui.find({ key: cardKey(w, 'name', '/work/alpha', '-0') })).toBeUndefined()
+  expect(await ui.find({ key: cardKey(w, 'project-save', '/work/alpha') })).toBeUndefined()
 
-  await ui.resize({ columns: 30, rows: 2, in: 'project-row-/work/alpha' })
-  await ui.pointer({ type: 'down', x: 3, y: 0, button: 'left', in: 'project-row-/work/alpha' })
-  expect(await ui.find({ key: 'project-save-/work/alpha' })).toBeDefined()
-  expect(await ui.find({ key: 'name-c-two-0' })).toBeUndefined()
-  const body = JSON.stringify(await ui.find({ key: 'project-body-/work/alpha' }))
-  expect(body.indexOf('project-color-/work/alpha')).toBeLessThan(body.indexOf('name-/work/alpha-0'))
-  expect(body.indexOf('name-/work/alpha-0')).toBeLessThan(body.indexOf('path-/work/alpha-0'))
-  const swatches = (await ui.find({ key: 'project-color-/work/alpha' }))?.props.props as { options: { name: string }[] }
+  await ui.resize({ columns: 30, rows: 2, in: cardKey(w, 'project-row', '/work/alpha') })
+  await ui.pointer({ type: 'down', x: 3, y: 0, button: 'left', in: cardKey(w, 'project-row', '/work/alpha') })
+  expect(await ui.find({ key: cardKey(w, 'project-save', '/work/alpha') })).toBeDefined()
+  expect(await ui.find({ key: cardKey(w, 'name', 'c-two', '-0') })).toBeUndefined()
+  const body = JSON.stringify(await ui.find({ key: cardKey(w, 'project-body', '/work/alpha') }))
+  expect(body.indexOf(cardKey(w, 'project-color', '/work/alpha'))).toBeLessThan(body.indexOf(cardKey(w, 'name', '/work/alpha', '-0')))
+  expect(body.indexOf(cardKey(w, 'name', '/work/alpha', '-0'))).toBeLessThan(body.indexOf(cardKey(w, 'path', '/work/alpha', '-0')))
+  const swatches = (await ui.find({ key: cardKey(w, 'project-color', '/work/alpha') }))?.props.props as { options: { name: string }[] }
   expect(swatches.options.map(option => option.name)).toEqual(['gray', 'blue', 'yellow', 'green', 'red', 'purple', 'teal', 'orange', 'pink', 'indigo', 'lime', 'cyan', 'brown'])
-  await ui.resize({ columns: 39, rows: 1, in: 'project-color-/work/alpha' })
-  await ui.pointer({ type: 'down', x: 37, y: 0, button: 'left', in: 'project-color-/work/alpha' })
-  expect((w.db.projects as Entry[])[0]?.color).toBe('brown')
+  await ui.resize({ columns: 39, rows: 1, in: cardKey(w, 'project-color', '/work/alpha') })
+  await ui.pointer({ type: 'down', x: 37, y: 0, button: 'left', in: cardKey(w, 'project-color', '/work/alpha') })
+  expect((w.db.projects as Entry[]).find(entry => entry.id === '/work/alpha')?.color).toBe('brown')
   const colors = (await ui.find({ type: 'Client', key: 'color-todo' }))?.props.props as { options: { name: string }[] }
   expect(colors.options.length).toBe(7)
   await ui.unmount()
@@ -194,9 +197,9 @@ test('the project dropdown fills its top and bottom padding with the first and l
   const menu = (await ui.drawn({ in: 'menu-project-projects' })) as unknown as DrawnNode
   const kids = (menu.children ?? []).filter((child): child is DrawnNode => typeof child !== 'string')
   expect(menu.props?.paddingY).toBe(0)
-  expect(kids[0]?.props?.backgroundColor).toBe('#1f9d5529')
+  expect(kids[0]?.props?.backgroundColor).toBe('#7f848e29')
   expect(kids[kids.length - 1]?.props?.backgroundColor).toBe('#e0a10029')
-  await pick(ui, 'projects', 'project', 1)
+  await pick(ui, 'projects', 'project', 2)
   expect(await chipName(ui)).toBe('Two')
   await ui.unmount()
 })
@@ -207,18 +210,18 @@ test('the prefix comes from the name by default, an emptied or invalid prefix fa
   const ui = await start($, w)
   await newTask(ui, 'two')
   await openSettings(ui)
-  await ui.input({ key: 'key-/work/alpha-0', text: 'web', kind: 'change' })
-  await pressChip(ui, 'project-save-/work/alpha')
-  expect(((w.db.projects as { key: string }[])[0])?.key).toBe('web')
+  await ui.input({ key: cardKey(w, 'key', '/work/alpha', '-0'), text: 'web', kind: 'change' })
+  await pressChip(ui, cardKey(w, 'project-save', '/work/alpha'))
+  expect((w.db.projects as { id: string; key: string }[]).find(entry => entry.id === '/work/alpha')?.key).toBe('web')
   expect((await callTool($, 'todo_tasks', { project: 'WEB' })).result).toMatchObject({ tasks: [{ readableId: 'web-2' }, { readableId: 'web-1' }] })
-  const keyField = (await ui.findAll({ type: 'Input' })).find(input => /^key-\/work\/alpha-\d+$/.test(input.key ?? ''))?.key ?? ''
+  const keyField = (await ui.findAll({ type: 'Input' })).find(input => /^key-\d+-_work_alpha-\d+$/.test(input.key ?? ''))?.key ?? ''
   await ui.input({ key: keyField, text: '  ', kind: 'change' })
-  await pressChip(ui, 'project-save-/work/alpha')
-  expect(((w.db.projects as { key: string }[])[0])?.key).toBe('alpha')
-  const again = (await ui.findAll({ type: 'Input' })).find(input => /^key-\/work\/alpha-\d+$/.test(input.key ?? ''))?.key ?? ''
+  await pressChip(ui, cardKey(w, 'project-save', '/work/alpha'))
+  expect((w.db.projects as { id: string; key: string }[]).find(entry => entry.id === '/work/alpha')?.key).toBe('alpha')
+  const again = (await ui.findAll({ type: 'Input' })).find(input => /^key-\d+-_work_alpha-\d+$/.test(input.key ?? ''))?.key ?? ''
   await ui.input({ key: again, text: 'bad-key!', kind: 'change' })
-  await pressChip(ui, 'project-save-/work/alpha')
-  expect(((w.db.projects as { key: string }[])[0])?.key).toBe('alpha')
+  await pressChip(ui, cardKey(w, 'project-save', '/work/alpha'))
+  expect((w.db.projects as { id: string; key: string }[]).find(entry => entry.id === '/work/alpha')?.key).toBe('alpha')
 
   await openProjectForm(ui)
   const field = async (pattern: RegExp) => (await ui.findAll({ type: 'Input' })).find(input => pattern.test(input.key ?? ''))
@@ -230,7 +233,7 @@ test('the prefix comes from the name by default, an emptied or invalid prefix fa
   await ui.unmount()
 })
 
-const INSTRUCTION_KEY = 'instruction-input-/work/alpha-0'
+const INSTRUCTION_KEY = 'instruction-input-1-_work_alpha-0'
 const instructionValue = async (ui: Awaited<ReturnType<typeof start>>, key = INSTRUCTION_KEY) => (await ui.find({ key }))?.props.value as string | undefined
 const storedInstruction = (w: ReturnType<typeof world>) => ((w.db.projects ?? []) as (Entry & { instruction?: string })[]).find(entry => entry.id === '/work/alpha')?.instruction
 const DEFAULT_RULE = 'BEFORE ANYTHING ELSE, set {ids} to "{inProgress}" with todo_update, then do the work. When the work on a task is finished and waiting for my check, set it to "{review}". Never set a task to "{done}" unless I say that task is done. Also name this chat "{chatName}".'
@@ -247,21 +250,21 @@ test('the AI instruction field shows the default rule with placeholders, and the
   await openSettings(ui)
   expect(await ui.find({ type: 'Text', text: 'AI instruction' })).toBeDefined()
   expect(await instructionValue(ui)).toBe(DEFAULT_RULE)
-  expect(await ui.find({ key: 'instruction-reset-/work/alpha' })).toBeUndefined()
+  expect(await ui.find({ key: cardKey(w, 'instruction-reset', '/work/alpha') })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /Added to the end/ })).toBeUndefined()
-  const card = JSON.stringify(await ui.find({ key: 'project-/work/alpha' }))
-  expect(card.indexOf('path-/work/alpha-0')).toBeLessThan(card.indexOf(INSTRUCTION_KEY))
-  expect(card.indexOf('instruction-info-/work/alpha')).toBeLessThan(card.indexOf(INSTRUCTION_KEY))
+  const card = JSON.stringify(await ui.find({ key: cardKey(w, 'project', '/work/alpha') }))
+  expect(card.indexOf(cardKey(w, 'path', '/work/alpha', '-0'))).toBeLessThan(card.indexOf(INSTRUCTION_KEY))
+  expect(card.indexOf(cardKey(w, 'instruction-info', '/work/alpha'))).toBeLessThan(card.indexOf(INSTRUCTION_KEY))
 
-  await tap(ui, 'instruction-info-/work/alpha', 1, 0, 3)
+  await tap(ui, cardKey(w, 'instruction-info', '/work/alpha'), 1, 0, 3)
   const help = (await ui.find({ type: 'Text', text: /Added to the end/ }))?.text ?? ''
   expect(help).toContain('Added to the end of every task sent to a chat from this project')
   expect(help).toContain('{ids} becomes the codes of the tasks sent')
   expect(help).toContain('Leave it empty to add nothing')
-  const opened = JSON.stringify(await ui.find({ key: 'project-/work/alpha' }))
+  const opened = JSON.stringify(await ui.find({ key: cardKey(w, 'project', '/work/alpha') }))
   expect(opened.lastIndexOf('Added to the end')).toBeLessThan(opened.indexOf(INSTRUCTION_KEY))
-  expect(opened.indexOf('instruction-info-/work/alpha')).toBeLessThan(opened.lastIndexOf('Added to the end'))
-  await tap(ui, 'instruction-info-/work/alpha', 1, 0, 3)
+  expect(opened.indexOf(cardKey(w, 'instruction-info', '/work/alpha'))).toBeLessThan(opened.lastIndexOf('Added to the end'))
+  await tap(ui, cardKey(w, 'instruction-info', '/work/alpha'), 1, 0, 3)
   expect(await ui.find({ type: 'Text', text: /Added to the end/ })).toBeUndefined()
   await ui.unmount()
 })
@@ -281,7 +284,7 @@ test('typing fast in the AI instruction keeps the drawn value fixed and saves th
   expect(storedInstruction(w)).toBe('Work on {ids}')
   expect(await instructionValue(ui)).toBe(DEFAULT_RULE)
   expect((JSON.parse(w.files[ALPHA_FILE]?.text ?? '{}') as { project: { instruction?: string } }).project.instruction).toBe('Work on {ids}')
-  expect(await ui.find({ key: 'instruction-reset-/work/alpha' })).toBeDefined()
+  expect(await ui.find({ key: cardKey(w, 'instruction-reset', '/work/alpha') })).toBeDefined()
   await ui.unmount()
 })
 
@@ -303,11 +306,11 @@ test('the AI instruction survives a reload and another session writing the setti
   expect(storedInstruction(w)).toBe('Keep {ids} small')
   expect(await instructionValue(ui)).toBe('Keep {ids} small')
 
-  await tap(ui, 'instruction-reset-/work/alpha', 1, 0, 16)
+  await tap(ui, cardKey(w, 'instruction-reset', '/work/alpha'), 1, 0, 16)
   expect(storedInstruction(w)).toBeUndefined()
   expect('instruction' in ((w.db.projects as Entry[])[0] ?? {})).toBe(false)
-  expect(await instructionValue(ui, 'instruction-input-/work/alpha-1')).toBe(DEFAULT_RULE)
-  expect(await ui.find({ key: 'instruction-reset-/work/alpha' })).toBeUndefined()
+  expect(await instructionValue(ui, cardKey(w, 'instruction-input', '/work/alpha', '-1'))).toBe(DEFAULT_RULE)
+  expect(await ui.find({ key: cardKey(w, 'instruction-reset', '/work/alpha') })).toBeUndefined()
   expect((JSON.parse(w.files[ALPHA_FILE]?.text ?? '{}') as { project: Record<string, unknown> }).project.instruction).toBeUndefined()
   await ui.unmount()
 })
@@ -331,9 +334,9 @@ test('collapsing and reopening a project card shows the saved AI instruction, no
   await openSettings(ui)
   await typeInstructionText(ui, w, 'Short {ids}')
   expect(await instructionValue(ui)).toBe(DEFAULT_RULE)
-  await tap(ui, 'project-row-/work/alpha', 3, 0, 30)
+  await tap(ui, cardKey(w, 'project-row', '/work/alpha'), 3, 0, 30)
   expect(await ui.find({ key: INSTRUCTION_KEY })).toBeUndefined()
-  await tap(ui, 'project-row-/work/alpha', 3, 0, 30)
+  await tap(ui, cardKey(w, 'project-row', '/work/alpha'), 3, 0, 30)
   expect(await instructionValue(ui)).toBe('Short {ids}')
   await ui.unmount()
 })
@@ -344,7 +347,7 @@ test('a surface without Clients always shows the AI instruction explanation', as
   const ui = await start($, w, 'vscode')
   await ui.press({ key: 'settings-open' })
   await expandSections(ui)
-  await ui.press({ key: 'project-row-/work/alpha' })
+  await ui.press({ key: cardKey(w, 'project-row', '/work/alpha') })
   expect(await ui.find({ type: 'Text', text: /Added to the end of every task/ })).toBeDefined()
   expect(await ui.find({ key: INSTRUCTION_KEY })).toBeDefined()
   await ui.unmount()
@@ -355,12 +358,12 @@ test('typing fast in a project card name or the new project form keeps each fiel
   w.db['project:/work/alpha'] = [{ id: 'v-1', title: 'saved task', description: '', status: 'todo', priority: 'medium', createdAt: 1 }]
   const ui = await start($, w)
   await openSettings(ui)
-  const card = await drawnInput(ui, /^name-\/work\/alpha-\d+$/)
+  const card = await drawnInput(ui, /^name-\d+-_work_alpha-\d+$/)
   expect(card.value).toBe('alpha')
-  expect(await typeSteps(ui, /^name-\/work\/alpha-\d+$/, ['We', 'Web', 'Website'])).toEqual([card, card, card])
-  await pressChip(ui, 'project-save-/work/alpha')
-  expect(projectNames(w)).toEqual(['Website'])
-  expect((await drawnInput(ui, /^name-\/work\/alpha-\d+$/)).value).toBe('Website')
+  expect(await typeSteps(ui, /^name-\d+-_work_alpha-\d+$/, ['We', 'Web', 'Website'])).toEqual([card, card, card])
+  await pressChip(ui, cardKey(w, 'project-save', '/work/alpha'))
+  expect(projectNames(w)).toEqual(['Default', 'Website'])
+  expect((await drawnInput(ui, /^name-\d+-_work_alpha-\d+$/)).value).toBe('Website')
 
   await openProjectForm(ui)
   const name = await drawnInput(ui, /^new-project-name-\d+$/)

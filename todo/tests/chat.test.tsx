@@ -6,7 +6,7 @@ import { sectionContext } from '../hooks/chat/section'
 import { CHAT_TITLE_LIMIT, chatNameOf, chatTitleOf, defaultInstruction, projectKeyOfCode, promptFor } from '../hooks/chat/text'
 import { DEFAULT_STATUSES } from '../hooks/statuses/list'
 
-import { ALPHA_FILE, AT, CHAT_A, CHAT_B, chatOf, click, HOME, seedInOrder, openSettings, otherSession, familySeed, newTask, pressChip, rowOf, RULE_START, sentText, setDescription, start, svgsIn, tap, world } from './helpers'
+import { ALPHA_FILE, AT, CHAT_A, CHAT_B, chatOf, click, HOME, seedInOrder, openSettings, otherSession, familySeed, newTask, pressChip, rowOf, RULE_START, sentText, setDescription, start, svgsIn, tap, world, cardKey } from './helpers'
 import type { DrawnNode } from './helpers'
 
 test('the right checkbox selects; selected tasks go to this chat or a new chat, never sent', async ($, on) => {
@@ -273,9 +273,9 @@ test('the place picked in Settings builds the link, survives a reload and anothe
   w.db.settings = { title: 'small', description: 'small', status: 'small', statuses: DEFAULT_STATUSES, showIds: true }
   const first = await start($, w)
   await openSettings(first)
-  await tap(first, 'chat-place-ssh-/work/alpha', 1, 0, 6)
-  await first.input({ key: 'sshHost-/work/alpha-0', text: 'me@box', kind: 'change' })
-  await first.input({ key: 'sshFolder-/work/alpha-0', text: '/srv/app', kind: 'change' })
+  await tap(first, cardKey(w, 'chat-place-ssh', '/work/alpha'), 1, 0, 6)
+  await first.input({ key: cardKey(w, 'sshHost', '/work/alpha', '-0'), text: 'me@box', kind: 'change' })
+  await first.input({ key: cardKey(w, 'sshFolder', '/work/alpha', '-0'), text: '/srv/app', kind: 'change' })
   await w.clock.advance(700)
   expect((JSON.parse(w.files[ALPHA_FILE]?.text ?? '{}') as { project: { newChat?: unknown } }).project.newChat).toEqual({ where: 'ssh', sshHost: 'me@box', sshFolder: '/srv/app' })
   await tap(first, 'settings-icon', 1, 0, 3)
@@ -289,7 +289,7 @@ test('the place picked in Settings builds the link, survives a reload and anothe
   await sendNewOf(ui)
   expect(linkTail(w.opened[0] ?? '')).toBe(`ssh_host=${encodeURIComponent('me@box')}&ssh_folder=${encodeURIComponent('/srv/app')}`)
   await openSettings(ui)
-  await tap(ui, 'chat-place-local-/work/alpha', 1, 0, 6)
+  await tap(ui, cardKey(w, 'chat-place-local', '/work/alpha'), 1, 0, 6)
   await tap(ui, 'settings-icon', 1, 0, 3)
   await sendNewOf(ui)
   expect(linkTail(w.opened[1] ?? '')).toBe(`folder=${encodeURIComponent('/work/alpha')}`)

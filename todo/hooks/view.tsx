@@ -50,6 +50,7 @@ import {
 } from './state'
 import { isDone, shownStatusOf } from './statuses/list'
 import { localDayOf } from './tasks/dates'
+import { homeFolder, platformOf } from './storage/paths'
 import { flushTasks, settleTask } from './tasks/fields'
 import { readableId } from './tasks/ids'
 import { matchesSearch } from './tasks/search'
@@ -80,7 +81,7 @@ import {
   ROW_PAD_X,
   STATUS_MENU_PAD,
 } from './theme'
-import { round2 } from './util'
+import { keyToken, round2 } from './util'
 
 export type Part = (key: string, props: ListPart, height?: number, width?: number | string) => RenderElement | undefined
 
@@ -103,6 +104,8 @@ export async function readView($: EngineInterface, e: RenderInput<'Pane'>, eleme
   const active = registry.find(entry => entry.id === activeProjectId) ?? (draft?.id === activeProjectId ? draft : undefined) ?? registry[0]
   const filters = groupFilters[activeProjectId] ?? {}
   const root = await readSessionRoot($)
+  const homePath = await homeFolder($)
+  const platform = await platformOf($)
   const pane = await readViewMode($)
   const sizes = settingsFrom(await readSettings($))
   const statuses = sizes.statuses
@@ -211,13 +214,13 @@ export async function readView($: EngineInterface, e: RenderInput<'Pane'>, eleme
   const errorLine = (key: string) => {
     const message = errors[key]
     return message === undefined ? undefined : (
-      <Text key={`error-${key}`} size="footnote" color={ERROR_INK}>
+      <Text key={`error-${keyToken(key)}`} size="footnote" color={ERROR_INK}>
         {message}
       </Text>
     )
   }
 
-  return { e, part, hasClients, Box, Text, Button, Input, Link, round, pathRound, list, open, editing, selected, currentMenu, folded, filters, dayFolds, registry, draft, active, pane, sizes, statuses, datedStatuses, calendar, today, shownOf, statusRemoving, groupLabelWidth, statusMenuWidth, statusChoiceRows, statusPerRow, statusChoicesWidth, drafts, shownFields, form, pending, shortcuts, fieldDrafts, instructionDrafts, infoOpen, pendingDeleteTasks, newProject, sectionsOpen, projectsOpen, query, queryRound, drawnQuery, isSearching, isTerminal, isFloating, canReadNotes, canDrag, isTracing, projectKey, idOf, idWidth, actionSize, actionHeight, actionChipWidth, descriptionCap, descriptionRows, projectName, total, isSelecting, selectedTasks, visibleIds, isAllSelected, columnFlow, inPaintOrder, close, stopEditing, sendHere, sendNew, expanded, visibleSubtasks, isExpanded, subtaskCount, entryHint, fieldRows, errorLine }
+  return { e, part, hasClients, Box, Text, Button, Input, Link, round, pathRound, list, open, editing, selected, currentMenu, folded, filters, dayFolds, registry, draft, active, pane, sizes, statuses, datedStatuses, calendar, today, shownOf, statusRemoving, groupLabelWidth, statusMenuWidth, statusChoiceRows, statusPerRow, statusChoicesWidth, drafts, shownFields, form, pending, shortcuts, fieldDrafts, instructionDrafts, infoOpen, pendingDeleteTasks, newProject, sectionsOpen, projectsOpen, query, queryRound, drawnQuery, isSearching, isTerminal, isFloating, canReadNotes, canDrag, isTracing, projectKey, idOf, idWidth, actionSize, actionHeight, actionChipWidth, descriptionCap, descriptionRows, projectName, total, isSelecting, selectedTasks, visibleIds, isAllSelected, columnFlow, inPaintOrder, close, stopEditing, sendHere, sendNew, expanded, visibleSubtasks, isExpanded, subtaskCount, entryHint, fieldRows, errorLine, homePath, platform }
 }
 
 export type View = Awaited<ReturnType<typeof readView>>

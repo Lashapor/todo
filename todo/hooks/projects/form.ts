@@ -4,13 +4,13 @@ import type { ProjectForm } from '../../types'
 
 import { clearProjectError, closeMenu, forgetShown, NEW_PROJECT_KEY, readProjectForm, setProjectError, updateFieldRound, updateProjectForm } from '../state'
 import { fileExists } from '../storage/files'
-import { expandHome, homeFolder } from '../storage/paths'
+import { homeFolder, samePath } from '../storage/paths'
 import { inspectProjectFile } from '../storage/project-data'
 import { singleLine } from '../util'
 import { instructionFrom } from './instruction'
 import { newChatField } from './new-chat'
 import { cleanKey, defaultKeyOf, folderName, holderOf, takenMessage, uniqueName } from './keys'
-import { defaultFile, dismissedKey, newCustomId, readRegistry, saveRegistry, shownProjects } from './registry'
+import { defaultFile, dismissedKey, newCustomId, readRegistry, saveRegistry, shownProjects, taskFileFrom } from './registry'
 
 async function projectFormError($: EngineInterface, message: string) {
   await setProjectError($, NEW_PROJECT_KEY, message)
@@ -25,11 +25,12 @@ async function addProjectFrom($: EngineInterface, rawName: string, rawPath: stri
   const shown = await shownProjects($)
   const holder = typedName === '' ? undefined : holderOf(shown, typedName)
   if (holder !== undefined) return projectFormError($, takenMessage(holder))
-  const path = typedPath === '' ? (typedName === '' ? '' : defaultFile(home, typedName, list)) : expandHome(typedPath, home)
   if (typedName === '' && typedPath === '') return projectFormError($, 'Add a project name.')
-  if (!path.startsWith('/')) return projectFormError($, 'Use a full path for the file, starting with / or ~/')
-  if (!path.toLowerCase().endsWith('.json')) return projectFormError($, 'The task file has to end in .json')
-  const owner = shown.find(one => one.file === path)
+  if (typedPath === '' && home === undefined) return projectFormError($, 'Type where to save the task file: no home folder is known.')
+  const resolved = typedPath === '' ? { path: defaultFile(home, typedName, list) } : await taskFileFrom($, typedPath, typedName, shown)
+  if ('error' in resolved) return projectFormError($, resolved.message)
+  const path = resolved.path
+  const owner = shown.find(one => samePath(one.file, path))
   if (owner !== undefined) return projectFormError($, `"${owner.name}" already uses this file.`)
   if (!(await fileExists($, path))) {
     if (typedName === '') return projectFormError($, 'Add a project name.')

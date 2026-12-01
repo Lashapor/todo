@@ -29,6 +29,7 @@ import {
   toggleSection,
   withStatuses,
   world,
+  cardKey,
 } from './helpers'
 import type { DrawnNode } from './helpers'
 
@@ -128,7 +129,7 @@ test('settings sections start minimized and each expands and collapses on its ow
   expect(await ui.find({ type: 'Client', key: 'size-title' })).toBeUndefined()
   expect(await ui.find({ type: 'Client', key: 'color-todo' })).toBeUndefined()
   expect(((await ui.find({ key: 'section-projects' }))?.props.props as { actionLabel: string | null }).actionLabel).toBe('Add project')
-  expect(await ui.find({ key: 'project-row-/work/alpha' })).toBeUndefined()
+  expect(await ui.find({ key: cardKey(w, 'project-row', '/work/alpha') })).toBeUndefined()
 
   await toggleSection(ui, 'statuses')
   expect(await isSectionOpen(ui, 'statuses')).toBe(true)
@@ -136,14 +137,14 @@ test('settings sections start minimized and each expands and collapses on its ow
   expect(await ui.find({ type: 'Client', key: 'size-title' })).toBeUndefined()
 
   await toggleSection(ui, 'projects')
-  expect(await ui.find({ key: 'project-row-/work/alpha' })).toBeDefined()
-  expect(await ui.find({ key: 'name-/work/alpha-0' })).toBeUndefined()
+  expect(await ui.find({ key: cardKey(w, 'project-row', '/work/alpha') })).toBeDefined()
+  expect(await ui.find({ key: cardKey(w, 'name', '/work/alpha', '-0') })).toBeUndefined()
   await toggleSection(ui, 'projects')
-  expect(await ui.find({ key: 'project-row-/work/alpha' })).toBeUndefined()
+  expect(await ui.find({ key: cardKey(w, 'project-row', '/work/alpha') })).toBeUndefined()
 
   await openProjectForm(ui)
   expect(await ui.find({ key: 'project-form' })).toBeDefined()
-  expect(await ui.find({ key: 'project-row-/work/alpha' })).toBeUndefined()
+  expect(await ui.find({ key: cardKey(w, 'project-row', '/work/alpha') })).toBeUndefined()
   await ui.unmount()
 })
 

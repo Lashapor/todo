@@ -26,6 +26,7 @@ import {
   tap,
   toggleGroup,
   world,
+  cardKey,
 } from './helpers'
 import type { Entry } from './helpers'
 
@@ -166,7 +167,7 @@ test('version 3 data in a file and in the storage copy loads with every project,
   expect(listed.tasks.find(task => task.title === 'child')?.parentId).toBe('n-1')
   const side = (await callTool($, 'todo_tasks', { project: 'Side work' })).result as { tasks: { readableId: string }[] }
   expect(side.tasks.map(task => task.readableId)).toEqual(['side-1'])
-  expect((w.db.projects as { key?: string }[]).map(entry => entry.key)).toEqual(['alpha', 'side'])
+  expect((w.db.projects as { key?: string }[]).map(entry => entry.key)).toEqual(['default', 'alpha', 'side'])
   expect(fileOf(w).version).toBe(3)
 
   await newTask(ui, 'fresh')
@@ -233,7 +234,7 @@ test('version 4 data in a file and in the storage copy, with old and unknown sta
   expect((await tasksOf('Side work')).map(task => [task.id, task.status, task.parentId])).toEqual([['s-1', 'todo', null], ['s-2', 'ongoing', 's-1']])
   await newTask(ui, 'fresh')
   expect(w.fileTasks().map(task => [task.id, task.status])).toEqual([[expect.any(String), 'todo'], ['f-1', 'ongoing'], ['f-2', 'finished'], ['f-3', 'waiting']])
-  expect((w.db.projects as { id: string }[]).map(entry => entry.id)).toEqual(['/work/alpha', 'side'])
+  expect((w.db.projects as { id: string }[]).map(entry => entry.id)).toEqual(['default', '/work/alpha', 'side'])
   await ui.unmount()
 })
 
@@ -305,7 +306,7 @@ test('a version 5 file and storage copy from the previous version keep every pro
   w.writeFile(ALPHA_FILE, { version: 5, project: { id: '/work/alpha', name: 'alpha', root: '/work/alpha', key: 'alpha' }, nextNumber: 8, tasks, collapsed: [] })
   const ui = await start($, w)
   await openSettings(ui)
-  await ui.input({ key: 'instruction-input-/work/alpha-0', text: 'Only {ids}', kind: 'change' })
+  await ui.input({ key: cardKey(w, 'instruction-input', '/work/alpha', '-0'), text: 'Only {ids}', kind: 'change' })
   await w.clock.advance(700)
   const file = fileOf(w) as ReturnType<typeof fileOf> & { project: { instruction?: string } }
   expect(file.version).toBe(5)
@@ -317,7 +318,7 @@ test('a version 5 file and storage copy from the previous version keep every pro
     ['t-1', 'loose', undefined],
   ])
   expect(JSON.stringify(file.tasks)).toContain('"status":"mystery"')
-  expect(((w.db.projects ?? []) as Entry[]).map(entry => entry.id)).toEqual(['/work/alpha'])
+  expect(((w.db.projects ?? []) as Entry[]).map(entry => entry.id)).toEqual(['default', '/work/alpha'])
   await ui.unmount()
 })
 

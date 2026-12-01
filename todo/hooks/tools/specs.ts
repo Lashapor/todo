@@ -14,7 +14,7 @@ export const TOOL_SPECS = [
       type: 'object',
       properties: {
         name: { type: 'string', description: 'Project name, unique among projects.' },
-        file: { type: 'string', description: 'Absolute path of the project JSON task file, ~ allowed. Leave out to get the suggested path without creating anything.' },
+        file: { type: 'string', description: 'Absolute path of the project JSON task file, or of a folder to put it in (the file is then named after the project). macOS and Linux: /Users/me/Tasks/work.json or ~/Tasks. Windows: D:\\Tasks\\work.json or D:\\Tasks. Leave out to get the suggested path without creating anything.' },
         key: { type: 'string', description: 'Optional task ID prefix (letters, digits, _; at most 10). Default: the first word of the name, lowercased.' },
       },
       required: ['name'],
@@ -24,7 +24,7 @@ export const TOOL_SPECS = [
   {
     name: 'todo_projects',
     description:
-      "List the owner's ToDo projects: id, name, whether it is the one shown in the ToDo pane, and its task file. Use it first when the owner names a project (for example \"my Website todo\") to find the exact project name or id.",
+      "List the owner's ToDo projects: id, name, whether it is the one shown in the ToDo pane, and its task file, plus the default folder for task files and the platform. One project, Default (isDefault true), always exists and cannot be deleted; a folder without a project of its own shows it. Use it first when the owner names a project (for example \"my Website todo\") to find the exact project name or id.",
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {

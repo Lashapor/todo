@@ -6,12 +6,17 @@ import { defaultKeyOf, folderName, keyOf } from '../projects/keys'
 import { currentProject } from '../projects/registry'
 import { statusesNow } from '../settings/store'
 import { BULK_ID, closeMenu, readSelectedIds, readSessionRoot, readTasks, updateSelectedIds } from '../state'
+import { platformOf } from '../storage/paths'
+import type { Platform } from '../storage/paths'
 import { flushTasks } from '../tasks/fields'
 import { newChatTarget, promptFor } from './text'
 
+export const openCommand = (platform: Platform, href: string) =>
+  platform === 'windows' ? ['rundll32', 'url.dll,FileProtocolHandler', href] : platform === 'linux' || platform === 'wsl' ? ['xdg-open', href] : ['open', href]
+
 export async function openUrl($: EngineInterface, href: string) {
   try {
-    const ran = await $.process.run(['open', href], { timeoutMs: 10000 })
+    const ran = await $.process.run(openCommand(await platformOf($), href), { timeoutMs: 10000 })
     return ran.exitCode === 0
   } catch {
     return false

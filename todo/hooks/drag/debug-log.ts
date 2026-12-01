@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { updateDragTracing } from '../state'
 import { fileExists } from '../storage/files'
-import { FILE_FOLDER, homeFolder } from '../storage/paths'
+import { FILE_FOLDER, homeFolder, joinPath } from '../storage/paths'
 
 const DRAG_LOG = 'drag-debug.log'
 const CHAT_LOG = 'chat-debug.log'
@@ -11,7 +11,7 @@ export const debugKey = 'dragDebug'
 
 async function logPath($: EngineInterface, name: string) {
   const home = await homeFolder($)
-  return home === undefined ? undefined : `${home}/${FILE_FOLDER}/${name}`
+  return home === undefined ? undefined : joinPath(home, FILE_FOLDER, name)
 }
 
 function dragLogPath($: EngineInterface) {

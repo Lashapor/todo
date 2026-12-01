@@ -4,14 +4,15 @@ import type { ChatPlace, Project, ProjectForm } from '../../types'
 
 import { askDelete, chooseDeleteFile, deleteProject } from '../projects/delete'
 import { defaultInstruction } from '../chat/text'
-import { changePath, renameProject, saveProject, setProjectColor } from '../projects/edit'
+import { saveProject, setProjectColor } from '../projects/edit'
 import { closeProjectForm, patchProjectForm, submitProjectForm } from '../projects/form'
 import { projectDraftKey, resetInstruction, setChatPlace, toggleProjectCard, typeInstruction, typeProjectText } from '../projects/instruction'
 import type { ProjectTextField } from '../projects/instruction'
 import { CHAT_PLACES, newChatOf } from '../projects/new-chat'
 import { defaultKeyOf, keyOf, slugOf } from '../projects/keys'
+import { isDefaultProject } from '../projects/registry'
 import { clearProjectError, NEW_PROJECT_KEY, rememberShown, updatePathDrafts, updatePendingDelete } from '../state'
-import { FILE_FOLDER } from '../storage/paths'
+import { FILE_FOLDER, joinPath } from '../storage/paths'
 import {
   CHAR_WIDTH,
   CHAT_PLACE_LABEL,
@@ -40,19 +41,21 @@ import {
   SSH_HELP,
   SWATCH_STEP,
 } from '../theme'
-import { round2 } from '../util'
+import { keyToken, round2 } from '../util'
 import type { View } from '../view'
 import type { PanelControls } from './panel-controls'
 
 const FORM_FIELD = { name: 'form:name', key: 'form:key', path: 'form:path' } as const
 
 export function projectCardsOf($: EngineInterface, v: View, panelControls: PanelControls) {
-  const { active, Box, Button, descriptionRows, draft, entryHint, errorLine, fieldRows, infoOpen, Input, instructionDrafts, isTerminal, part, pathRound, pending, projectsOpen, registry, Text } = v
+  const { active, Box, Button, descriptionRows, draft, entryHint, errorLine, fieldRows, homePath, infoOpen, Input, instructionDrafts, isTerminal, part, pathRound, pending, platform, projectsOpen, registry, Text } = v
+
+  const tagOf = (entry: Project) => keyToken(entry.id, settingsProjects.findIndex(one => one.id === entry.id))
   const { cardFrame, draftText, labeledField, shownText, solid } = panelControls
 
   const deleteChoice = (entry: Project, withFile: boolean, label: string) => (
     <Button
-      key={`${withFile ? 'delete-file' : 'delete-keep'}-${entry.id}`}
+      key={`${withFile ? 'delete-file' : 'delete-keep'}-${tagOf(entry)}`}
       plain
       dimColor={pending?.withFile !== withFile}
       label={`${pending?.withFile === withFile ? '●' : '○'}  ${label}`}
@@ -70,7 +73,7 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
           ? `Its tasks file ${entry.file} is also used by "${sharedWith.name}", so it is always kept.`
           : `Its tasks are saved in ${entry.file}. Keeping the file lets you add the project back later by entering that path under Add project.`
     return (
-      <Box key={`delete-box-${entry.id}`} flexDirection="column" gap="xs" {...(isTerminal ? {} : { borderStyle: 'single', borderColor: DANGER_EDGE, padding: 0, paddingX: 0.8, paddingY: 0.5 })}>
+      <Box key={`delete-box-${tagOf(entry)}`} flexDirection="column" gap="xs" {...(isTerminal ? {} : { borderStyle: 'single', borderColor: DANGER_EDGE, padding: 0, paddingX: 0.8, paddingY: 0.5 })}>
         <Text size="footnote" weight="semibold">{`Delete project "${entry.name}"?`}</Text>
         {isOnly ? (
           <Text size="footnote" color={ERROR_INK}>
@@ -84,11 +87,11 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
         {!isOnly && deleteChoice(entry, false, 'Delete project only (keep tasks file)')}
         {!isOnly && canTrash && deleteChoice(entry, true, 'Delete project and its tasks file')}
         <Box flexDirection="row" justifyContent="flex-end" gap="xs">
-          <Button key={`delete-cancel-${entry.id}`} variant="secondary" label="Cancel" onPress={() => updatePendingDelete($, () => null)} />
+          <Button key={`delete-cancel-${tagOf(entry)}`} variant="secondary" label="Cancel" onPress={() => updatePendingDelete($, () => null)} />
           {!isOnly &&
-            (solid(`delete-confirm-${entry.id}`, 'confirmProjectDelete', entry.id, 'softRed', 'Delete') ?? (
+            (solid(`delete-confirm-${tagOf(entry)}`, 'confirmProjectDelete', entry.id, 'softRed', 'Delete') ?? (
               <Button
-                key={`delete-confirm-${entry.id}`}
+                key={`delete-confirm-${tagOf(entry)}`}
                 variant="primary"
                 label="Delete"
                 onPress={() => deleteProject($, entry.id, canTrash && pending?.withFile === true)}
@@ -100,14 +103,14 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
   }
 
   const instructionHelp = (entry: Project) => (
-    <Text key={`instruction-help-${entry.id}`} size="caption" dimColor>
+    <Text key={`instruction-help-${tagOf(entry)}`} size="caption" dimColor>
       {INSTRUCTION_HELP}
     </Text>
   )
 
   const infoControl = (entry: Project) =>
     part(
-      `instruction-info-${entry.id}`,
+      `instruction-info-${tagOf(entry)}`,
       { kind: 'action', action: 'instructionInfo', value: entry.id, label: isTerminal ? INFO_COMPACT_LABEL : INFO_LABEL, tone: 'plain', size: 'caption', height: INFO_HEIGHT, isCompact: isTerminal },
       isTerminal ? 1 : INFO_HEIGHT,
       isTerminal ? INFO_COMPACT_LABEL.length + 1 : INFO_WIDTH,
@@ -115,11 +118,11 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
 
   const resetControl = (entry: Project) =>
     part(
-      `instruction-reset-${entry.id}`,
+      `instruction-reset-${tagOf(entry)}`,
       { kind: 'action', action: 'resetInstruction', value: entry.id, label: RESET_LABEL, tone: 'plain', size: 'caption', height: INFO_HEIGHT, isCompact: isTerminal },
       isTerminal ? 1 : INFO_HEIGHT,
       isTerminal ? RESET_LABEL.length + 1 : round2(CHIP_PAD + RESET_LABEL.length * CHAR_WIDTH.caption),
-    ) ?? <Button key={`instruction-reset-${entry.id}`} plain dimColor label={RESET_LABEL} onPress={() => resetInstruction($, entry.id)} />
+    ) ?? <Button key={`instruction-reset-${tagOf(entry)}`} plain dimColor label={RESET_LABEL} onPress={() => resetInstruction($, entry.id)} />
 
   const instructionField = (entry: Project) => {
     const stored = typeof entry.instruction === 'string' ? entry.instruction : defaultInstruction()
@@ -128,7 +131,7 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
     const info = infoControl(entry)
     const showsHelp = info === undefined || infoOpen.includes(entry.id)
     return (
-      <Box key={`instruction-${entry.id}`} flexDirection="column" alignItems="stretch" gap={0.2} width="100%">
+      <Box key={`instruction-${tagOf(entry)}`} flexDirection="column" alignItems="stretch" gap={0.2} width="100%">
         <Box flexDirection="row" alignItems="center" gap="xs">
           <Text size="caption" dimColor>
             {INSTRUCTION_LABEL}
@@ -141,7 +144,7 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
         <Box flexDirection="row" width="100%">
           <Box flexGrow={1} flexShrink={1} minWidth={0} flexDirection="column">
             <Input
-              key={`instruction-input-${entry.id}-${pathRound}`}
+              key={`instruction-input-${tagOf(entry)}-${pathRound}`}
               placeholder="Nothing is added to the tasks sent"
               value={drawn}
               {...(isTerminal ? {} : { rows: Math.max(MIN_INSTRUCTION_ROWS, descriptionRows(draft?.text ?? stored)) })}
@@ -158,14 +161,14 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
   const projectTextField = (entry: Project, field: ProjectTextField, label: string, placeholder: string, stored: string) => {
     const drawn = instructionDrafts[projectDraftKey(field, entry.id)]?.drawn ?? stored
     return (
-      <Box key={`${field}-row-${entry.id}`} flexDirection="column" alignItems="stretch" gap={0.2} width="100%">
+      <Box key={`${field}-row-${tagOf(entry)}`} flexDirection="column" alignItems="stretch" gap={0.2} width="100%">
         <Text size="caption" dimColor>
           {label}
         </Text>
         <Box flexDirection="row" width="100%">
           <Box flexGrow={1} flexShrink={1} minWidth={0} flexDirection="column">
             <Input
-              key={`${field}-${entry.id}-${pathRound}`}
+              key={`${field}-${tagOf(entry)}-${pathRound}`}
               placeholder={placeholder}
               value={drawn}
               {...fieldRows}
@@ -181,17 +184,17 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
 
   const placeChip = (entry: Project, where: ChatPlace, current: ChatPlace) =>
     part(
-      `chat-place-${where}-${entry.id}`,
+      `chat-place-${where}-${tagOf(entry)}`,
       { kind: 'action', action: 'chatPlace', value: `${where}:${entry.id}`, label: CHAT_PLACE_LABEL[where], tone: where === current ? 'neutral' : 'plain', size: 'caption', height: INFO_HEIGHT, isCompact: isTerminal },
       isTerminal ? 1 : INFO_HEIGHT,
       isTerminal ? CHAT_PLACE_LABEL[where].length + 3 : round2(CHIP_PAD + CHAT_PLACE_LABEL[where].length * CHAR_WIDTH.caption),
-    ) ?? <Button key={`chat-place-${where}-${entry.id}`} plain dimColor={where !== current} label={`${where === current ? '●' : '○'}  ${CHAT_PLACE_LABEL[where]}`} onPress={() => setChatPlace($, entry.id, where)} />
+    ) ?? <Button key={`chat-place-${where}-${tagOf(entry)}`} plain dimColor={where !== current} label={`${where === current ? '●' : '○'}  ${CHAT_PLACE_LABEL[where]}`} onPress={() => setChatPlace($, entry.id, where)} />
 
   const newChatSection = (entry: Project) => {
     const setting = newChatOf(entry)
     const current = setting.where
     return (
-      <Box key={`new-chat-${entry.id}`} flexDirection="column" alignItems="stretch" gap={0.2} width="100%">
+      <Box key={`new-chat-${tagOf(entry)}`} flexDirection="column" alignItems="stretch" gap={0.2} width="100%">
         <Text size="caption" dimColor>
           {NEW_CHAT_LABEL}
         </Text>
@@ -199,13 +202,13 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
           {CHAT_PLACES.map(where => placeChip(entry, where, current))}
         </Box>
         {current === 'cloud' && [
-          <Text key={`cloud-help-${entry.id}`} size="caption" dimColor>
+          <Text key={`cloud-help-${tagOf(entry)}`} size="caption" dimColor>
             {CLOUD_HELP}
           </Text>,
           projectTextField(entry, 'environment', 'Environment id', 'Environment id', setting.environment ?? ''),
         ]}
         {current === 'ssh' && [
-          <Text key={`ssh-help-${entry.id}`} size="caption" dimColor>
+          <Text key={`ssh-help-${tagOf(entry)}`} size="caption" dimColor>
             {SSH_HELP}
           </Text>,
           projectTextField(entry, 'sshHost', 'Host', 'user@host', setting.sshHost ?? ''),
@@ -213,7 +216,7 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
           projectTextField(entry, 'sshFolder', 'Folder', '~/project', setting.sshFolder ?? ''),
         ]}
         {projectTextField(entry, 'section', SECTION_LABEL, 'Section name', setting.section ?? '')}
-        <Text key={`section-help-${entry.id}`} size="caption" dimColor>
+        <Text key={`section-help-${tagOf(entry)}`} size="caption" dimColor>
           {SECTION_HELP}
         </Text>
       </Box>
@@ -229,36 +232,37 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
     const isOpen = projectsOpen.includes(entry.id) || isConfirming
     const tint = projectTintOf(entry.color)
     return (
-      <Box key={`project-${entry.id}`} flexDirection="column" gap="xs">
+      <Box key={`project-${tagOf(entry)}`} flexDirection="column" gap="xs">
         <Box flexDirection="row" alignItems="center" gap="xs">
           <Box flexGrow={1} flexShrink={1} minWidth={0} flexDirection="column">
             {part(
-              `project-row-${entry.id}`,
+              `project-row-${tagOf(entry)}`,
               { kind: 'projectRow', id: entry.id, name: entry.name, fill: tint.fill, hoverFill: tint.hover, isOpen, isActive, height: SECTION_HEIGHT, isCompact: isTerminal },
               isTerminal ? 1 : SECTION_HEIGHT,
               '100%',
             ) ?? (
-              <Button key={`project-row-${entry.id}`} plain label={`${isOpen ? CHEVRON.open : CHEVRON.closed}  ${entry.name}${isActive ? '  (in use)' : ''}`} onPress={() => toggleProjectCard($, entry.id)} />
+              <Button key={`project-row-${tagOf(entry)}`} plain label={`${isOpen ? CHEVRON.open : CHEVRON.closed}  ${entry.name}${isActive ? '  (in use)' : ''}`} onPress={() => toggleProjectCard($, entry.id)} />
             )}
           </Box>
           {isOpen &&
-            (solid(`project-save-${entry.id}`, 'saveProject', entry.id, 'softBlue', 'Save') ?? (
-              <Button key={`project-save-${entry.id}`} variant="primary" label="Save" onPress={() => saveProject($, entry.id)} />
+            (solid(`project-save-${tagOf(entry)}`, 'saveProject', entry.id, 'softBlue', 'Save') ?? (
+              <Button key={`project-save-${tagOf(entry)}`} variant="primary" label="Save" onPress={() => saveProject($, entry.id)} />
             ))}
           {isOpen &&
-            (solid(`remove-${entry.id}`, 'askProjectDelete', entry.id, 'softRed', 'Delete') ?? (
-              <Button key={`remove-${entry.id}`} plain dimColor label="Delete" onPress={() => askDelete($, entry.id)} />
+            !isDefaultProject(entry) &&
+            (solid(`remove-${tagOf(entry)}`, 'askProjectDelete', entry.id, 'softRed', 'Delete') ?? (
+              <Button key={`remove-${tagOf(entry)}`} plain dimColor label="Delete" onPress={() => askDelete($, entry.id)} />
             ))}
         </Box>
         {isOpen && (
-          <Box key={`project-body-${entry.id}`} flexDirection="column" alignItems="stretch" width="100%" gap="xs" {...cardFrame}>
+          <Box key={`project-body-${tagOf(entry)}`} flexDirection="column" alignItems="stretch" width="100%" gap="xs" {...cardFrame}>
             {isConfirming && deleteConfirm(entry, settingsProjects.length === 1)}
-            <Box key={`project-color-row-${entry.id}`} flexDirection="column" gap={0.2}>
+            <Box key={`project-color-row-${tagOf(entry)}`} flexDirection="column" gap={0.2}>
               <Text size="caption" dimColor>
                 Color
               </Text>
               {part(
-                `project-color-${entry.id}`,
+                `project-color-${tagOf(entry)}`,
                 { kind: 'swatches', status: 'todo', projectId: entry.id, value: isProjectColor(entry.color) ? entry.color : 'gray', options: PROJECT_SWATCHES, height: SETTINGS_CONTROL_HEIGHT, isCompact: isTerminal },
                 isTerminal ? 1 : SETTINGS_CONTROL_HEIGHT,
                 isTerminal ? PROJECT_SWATCHES.length * 2 : round2(PROJECT_SWATCHES.length * SWATCH_STEP),
@@ -266,7 +270,7 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
                 <Box flexDirection="row" gap="xs" flexWrap="wrap">
                   {PROJECT_COLOR_ORDER.map(name => (
                     <Button
-                      key={`project-color-${entry.id}-${name}`}
+                      key={`project-color-${tagOf(entry)}-${name}`}
                       plain
                       dimColor={(entry.color ?? 'gray') !== name}
                       label={name}
@@ -279,7 +283,7 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
             {labeledField(
               'Name',
               <Input
-                key={`name-${entry.id}-${pathRound}`}
+                key={`name-${tagOf(entry)}-${pathRound}`}
                 placeholder="Project name"
                 value={shownText(`name:${entry.id}`, nameDraft)}
                 {...fieldRows}
@@ -289,13 +293,16 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
                   await updatePathDrafts($, current => ({ ...current, [`name:${entry.id}`]: text }))
                   await clearProjectError($, `name:${entry.id}`)
                 }}
-                onSubmit={text => renameProject($, entry.id, text)}
+                onSubmit={async text => {
+                  await updatePathDrafts($, current => ({ ...current, [`name:${entry.id}`]: text }))
+                  await saveProject($, entry.id)
+                }}
               />,
             )}
             {labeledField(
               'Task ID prefix',
               <Input
-                key={`key-${entry.id}-${pathRound}`}
+                key={`key-${tagOf(entry)}-${pathRound}`}
                 placeholder={defaultKeyOf(entry.name)}
                 value={shownText(`key:${entry.id}`, keyDraft)}
                 {...fieldRows}
@@ -311,10 +318,20 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
               />,
             )}
             {errorLine(`name:${entry.id}`)}
-            {labeledField(
+            {isDefaultProject(entry) ? (
+              <Box key={`default-file-${tagOf(entry)}`} flexDirection="column" alignItems="stretch" gap={0.2} width="100%">
+                <Text size="caption" dimColor>
+                  File
+                </Text>
+                <Text size="footnote">{entry.file === '' ? 'Saved in the plugin storage until a home folder is known' : entry.file}</Text>
+                <Text size="caption" dimColor>
+                  The Default project always keeps its file here and cannot be deleted.
+                </Text>
+              </Box>
+            ) : labeledField(
               'File',
               <Input
-                key={`path-${entry.id}-${pathRound}`}
+                key={`path-${tagOf(entry)}-${pathRound}`}
                 placeholder="Full path of the task file"
                 value={shownText(`path:${entry.id}`, pathDraft)}
                 {...fieldRows}
@@ -323,7 +340,10 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
                   await rememberShown($, `path:${entry.id}`, shownText(`path:${entry.id}`, pathDraft))
                   await updatePathDrafts($, current => ({ ...current, [`path:${entry.id}`]: text }))
                 }}
-                onSubmit={text => changePath($, entry.id, text)}
+                onSubmit={async text => {
+                  await updatePathDrafts($, current => ({ ...current, [`path:${entry.id}`]: text }))
+                  await saveProject($, entry.id)
+                }}
               />,
             )}
             {instructionField(entry)}
@@ -334,7 +354,10 @@ export function projectCardsOf($: EngineInterface, v: View, panelControls: Panel
     )
   }
 
-  const defaultPathHint = (name: string) => `~/${FILE_FOLDER}/${slugOf(name.trim() === '' ? 'project' : name)}.json`
+  const defaultPathHint = (name: string) => {
+    const file = `${slugOf(name.trim() === '' ? 'project' : name)}.json`
+    return platform === 'windows' && homePath !== undefined ? joinPath(homePath, FILE_FOLDER, file) : `~/${FILE_FOLDER}/${file}`
+  }
 
   const projectFormView = (form: ProjectForm) => (
     <Box key="project-form" flexDirection="column" alignItems="stretch" width="100%" gap="xs" {...cardFrame}>

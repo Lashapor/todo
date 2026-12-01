@@ -27,11 +27,17 @@ export const ALPHA_FILE = `${HOME}/ToDo/alpha.json`
 
 type FakeFile = { text: string; mtime: number }
 
-export const world = (on: On, root = '/work/alpha') => {
+export type WorldOptions = { isFresh?: boolean; platform?: string; env?: Record<string, string | undefined> }
+
+const hostPath = (path: string) => path.replace(/^.*\/(?=[A-Za-z]:[\\/]|\\\\)/, '')
+
+export const world = (on: On, root = '/work/alpha', options: WorldOptions = {}) => {
   const db: Record<string, unknown> = {}
+  const folder = root.split(/[\\/]/).filter(Boolean).pop() ?? root
+  if (options.isFresh !== true && root !== '') db.projects = [{ id: root, name: folder, root, file: `${HOME}/ToDo/${folder.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`, key: folder.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) || 'task' }]
   const files: Record<string, FakeFile> = {}
   const failingWrites = new Set<string>()
-  const place: { root: string; hostSession?: string; hostFails?: boolean } = { root }
+  const place: { root: string; hostSession?: string; hostFails?: boolean; platform?: string; env?: Record<string, string | undefined> } = { root, platform: options.platform, env: options.env }
   const filled: string[] = []
   const opened: string[] = []
   const copied: string[] = []
@@ -42,6 +48,11 @@ export const world = (on: On, root = '/work/alpha') => {
   on('process.run', (_, e) => {
     opened.push(e.argv.join(' '))
     const [command, from, to] = e.argv
+    if (command === 'powershell.exe') {
+      const target = /DeleteFile\('((?:[^']|'')*)'/.exec(e.argv[4] ?? '')?.[1]?.replace(/''/g, "'")
+      if (target !== undefined) delete files[target]
+    }
+    if (command === 'gio' && to !== undefined) delete files[to]
     const moved = from === undefined ? undefined : files[from]
     if (command === 'mv' && from !== undefined && to !== undefined && moved !== undefined) {
       files[to] = moved
@@ -63,26 +74,28 @@ export const world = (on: On, root = '/work/alpha') => {
     delete db[e.key]
     return { value: undefined }
   })
+  on('session.info', () => ({ value: { transcriptPath: '', ...(place.platform === undefined ? {} : { platform: place.platform }) } }) as never)
   on('env.get', (_, e) => {
     if (e.name === 'CLAUDE_CODE_HOST_SESSION_ID' && place.hostFails === true) throw new Error('no environment')
+    if (place.env !== undefined && e.name !== 'CLAUDE_CODE_HOST_SESSION_ID') return { value: place.env[e.name] }
     return { value: e.name === 'HOME' ? HOME : e.name === 'CLAUDE_CODE_HOST_SESSION_ID' ? place.hostSession : undefined }
   })
-  on('fs.exists', (_, e) => ({ value: e.path in files }))
+  on('fs.exists', (_, e) => ({ value: hostPath(e.path) in files }))
   on('fs.read', (_, e) => {
-    const file = files[e.path]
+    const file = files[hostPath(e.path)]
     if (file === undefined) throw new Error('ENOENT')
     return { value: file.text }
   })
   on('fs.stat', (_, e) => {
-    stats.push(e.path)
-    const file = files[e.path]
+    stats.push(hostPath(e.path))
+    const file = files[hostPath(e.path)]
     if (file === undefined) throw new Error('ENOENT')
     return { value: { kind: 'file', size: file.text.length, mtimeMs: file.mtime, isLink: false } }
   })
   on('fs.write', (_, e) => {
-    if (failingWrites.has(e.path)) throw new Error('EACCES')
+    if (failingWrites.has(hostPath(e.path))) throw new Error('EACCES')
     mtime += 1
-    files[e.path] = { text: e.text, mtime }
+    files[hostPath(e.path)] = { text: e.text, mtime }
     return { value: undefined }
   })
   on('session.root', () => ({ value: place.root }))
@@ -234,7 +247,7 @@ export const expandSections = async (ui: Mounted) => {
 export const expandProjects = async (ui: Mounted) => {
   for (const row of await ui.findAll({ type: 'Client' })) {
     const key = row.key ?? ''
-    if (!key.startsWith('project-row-') || (row.props.props as { isOpen: boolean }).isOpen) continue
+    if (!key.startsWith('project-row-') || key.endsWith('-default') || (row.props.props as { isOpen: boolean }).isOpen) continue
     await ui.resize({ columns: 30, rows: 2, in: key })
     await ui.pointer({ type: 'down', x: 3, y: 0, button: 'left', in: key })
   }
@@ -565,3 +578,8 @@ export const CHAT_A = 'local_11111111-2222-3333-4444-555555555555'
 export const CHAT_B = 'local_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
 export const chatOf = (w: ReturnType<typeof world>, id: string, path = ALPHA_FILE) =>
   ((JSON.parse(w.files[path]?.text ?? '{"tasks":[]}') as { tasks: { id: string; chat?: { session: string; cli?: string; at: number } }[] }).tasks.find(task => task.id === id)?.chat)
+
+export const cardKey = (w: { db: Record<string, unknown> }, prefix: string, id: string, suffix = '') => {
+  const index = ((w.db.projects ?? []) as { id: string }[]).findIndex(entry => entry.id === id)
+  return `${prefix}-${index}-${id.replace(/[^A-Za-z0-9_-]/g, '_')}${suffix}`
+}

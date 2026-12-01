@@ -9,8 +9,9 @@ test('todo_projects lists every project, which one is shown, and its file', asyn
   const outcome = await callTool($, 'todo_projects')
   expect(outcome.result).toMatchObject({
     projects: expect.arrayContaining([
-      { id: '/work/alpha', name: 'alpha', key: 'alpha', isShown: true, file: `${HOME}/ToDo/alpha.json` },
-      { id: '/work/mobile-app', name: 'mobile-app', key: 'mobileap', isShown: false, file: `${HOME}/ToDo/mobile-app.json` },
+      { id: 'default', name: 'Default', key: 'default', isShown: false, file: `${HOME}/ToDo/default.json`, isDefault: true },
+      { id: '/work/alpha', name: 'alpha', key: 'alpha', isShown: true, file: `${HOME}/ToDo/alpha.json`, isDefault: false },
+      { id: '/work/mobile-app', name: 'mobile-app', key: 'mobileap', isShown: false, file: `${HOME}/ToDo/mobile-app.json`, isDefault: false },
     ]),
   })
   await ui.unmount()

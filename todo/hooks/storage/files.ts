@@ -42,6 +42,14 @@ export async function writeProjectFile($: EngineInterface, path: string, entry: 
   }
 }
 
+export async function pathKind($: EngineInterface, path: string) {
+  try {
+    return (await $.fs.stat(path)).kind
+  } catch {
+    return undefined
+  }
+}
+
 export async function fileExists($: EngineInterface, path: string) {
   try {
     return await $.fs.exists(path)

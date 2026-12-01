@@ -4,13 +4,13 @@ import type { ColorName } from '../../types'
 
 import { clearProjectError, forgetDraft, readActiveId, readPathDrafts, readProjectErrors, setProjectError, updateFieldRound } from '../state'
 import { fileExists, readProjectFile, writeProjectFile } from '../storage/files'
-import { expandHome, homeFolder } from '../storage/paths'
 import { adoptProjectFile } from '../storage/project-data'
 import { serially } from '../storage/serially'
+import { samePath } from '../storage/paths'
 import { singleLine } from '../util'
 import { loadProject } from './active'
 import { cleanKey, holderOf, sameName, takenMessage } from './keys'
-import { findProject, shownProjects, storeEntry } from './registry'
+import { findProject, isDefaultProject, shownProjects, storeEntry, taskFileFrom } from './registry'
 
 async function setProjectKey($: EngineInterface, id: string, raw: string) {
   const { list, entry, isDraft } = await findProject($, id)
@@ -20,14 +20,24 @@ async function setProjectKey($: EngineInterface, id: string, raw: string) {
 }
 
 export async function changePath($: EngineInterface, id: string, text: string) {
-  const path = expandHome(singleLine(text).trim(), await homeFolder($))
   const { list, entry, isDraft } = await findProject($, id)
-  if (entry === undefined || path === entry.file) return
-  if (!path.startsWith('/')) {
-    $.ui.toast('Use a full path, starting with / or ~/')
+  if (entry === undefined || singleLine(text).trim() === entry.file) return
+  if (isDefaultProject(entry)) {
+    $.ui.toast('The Default project keeps its file where it is.')
     return
   }
+  const resolved = await taskFileFrom($, singleLine(text), entry.name, (await shownProjects($)).filter(one => one.id !== id))
+  if ('error' in resolved) {
+    $.ui.toast(resolved.message)
+    return
+  }
+  const path = resolved.path
+  if (samePath(path, entry.file)) return
   const outcome = await serially(() => adoptProjectFile($, entry, path))
+  if (outcome === 'conflict') {
+    $.ui.toast(`${path} already holds a task file, and this project's tasks are only in its saved copy. Choose another file so they are not lost.`)
+    return
+  }
   if (outcome === 'failed') {
     $.ui.toast(`Could not use the task file ${path}`)
     return

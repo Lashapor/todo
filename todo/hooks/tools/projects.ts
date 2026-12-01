@@ -4,10 +4,9 @@ import type { Project } from '../../types'
 
 import { loadProject } from '../projects/active'
 import { cleanKey, holderOf, isValidKey, keyOf, MAX_KEY } from '../projects/keys'
-import { activeKey, currentProject, defaultFile, knownProjects, newCustomId, readRegistry, saveRegistry, shownProjects } from '../projects/registry'
-import { readSessionRoot } from '../state'
+import { currentProject, defaultFile, defaultFolderOf, isDefaultProject, knownProjects, newCustomId, readRegistry, rememberActive, saveRegistry, shownProjects, taskFileFrom } from '../projects/registry'
 import { fileExists, writeProjectFile } from '../storage/files'
-import { expandHome, FILE_FOLDER, homeFolder } from '../storage/paths'
+import { homeFolder, platformOf, samePath } from '../storage/paths'
 import { inspectProjectFile } from '../storage/project-data'
 import { singleLine } from '../util'
 import { toolFail } from './shared'
@@ -19,8 +18,9 @@ export async function toolProjects($: EngineInterface): Promise<ToolAnswer> {
   const home = await homeFolder($)
   return {
     result: {
-      projects: list.map(entry => ({ id: entry.id, name: entry.name, key: keyOf(entry), isShown: entry.id === shown?.id, file: entry.file })),
-      defaultFolder: home === undefined ? null : `${home}/${FILE_FOLDER}`,
+      projects: list.map(entry => ({ id: entry.id, name: entry.name, key: keyOf(entry), isShown: entry.id === shown?.id, file: entry.file, isDefault: isDefaultProject(entry) })),
+      defaultFolder: defaultFolderOf(home) ?? null,
+      platform: await platformOf($),
     },
   }
 }
@@ -43,11 +43,11 @@ export async function toolAddProject($: EngineInterface, input: Record<string, u
       },
     }
   }
-  if (typeof input.file !== 'string') return toolFail('file must be the absolute path of a .json file.')
-  const path = expandHome(singleLine(input.file).trim(), home)
-  if (!path.startsWith('/')) return toolFail('file must be an absolute path, starting with / or ~/.')
-  if (!path.toLowerCase().endsWith('.json')) return toolFail('file must end in .json.')
-  const owner = shown.find(one => one.file === path)
+  if (typeof input.file !== 'string') return toolFail('file must be the absolute path of a .json file or of a folder.')
+  const resolved = await taskFileFrom($, singleLine(input.file), name, shown)
+  if ('error' in resolved) return toolFail(resolved.error === 'relative' ? `file must be an absolute path. ${resolved.message}.` : resolved.error === 'notJson' ? 'file must end in .json.' : resolved.message)
+  const path = resolved.path
+  const owner = shown.find(one => samePath(one.file, path))
   if (owner !== undefined) return toolFail(`The project "${owner.name}" already uses ${path}. Choose another path.`)
   const rawKey = typeof input.key === 'string' ? input.key.trim() : ''
   if (rawKey !== '' && !isValidKey(rawKey)) return toolFail(`key "${rawKey}" is not valid: use letters, digits and _ only, at most ${MAX_KEY} characters.`)
@@ -61,7 +61,7 @@ export async function toolAddProject($: EngineInterface, input: Record<string, u
     return toolFail(`Could not write ${path}. Nothing was created. Choose another path.`)
   }
   await saveRegistry($, [...list, entry])
-  await $.store.set(activeKey(await readSessionRoot($)), entry.id)
+  await rememberActive($, entry.id)
   await loadProject($, entry)
   return {
     result: {

@@ -51,8 +51,10 @@ export async function pollProjectData($: EngineInterface, entry: Project): Promi
   return numbered({ tasks: stored.tasks, collapsed: stored.collapsed, ...counterFrom(stored.nextNumber), dayFolds: stored.dayFolds })
 }
 
-export async function adoptProjectFile($: EngineInterface, entry: Project, path: string): Promise<'loaded' | 'written' | 'failed'> {
+export async function adoptProjectFile($: EngineInterface, entry: Project, path: string): Promise<'loaded' | 'written' | 'failed' | 'conflict'> {
   if (await fileExists($, path)) {
+    const isCopyOnly = entry.file === '' || !(await fileExists($, entry.file))
+    if (isCopyOnly && (await readCopy($, entry)).tasks.length > 0) return 'conflict'
     const stored = await readProjectFile($, path)
     if (stored === undefined) return 'failed'
     await rememberMtime($, path)
